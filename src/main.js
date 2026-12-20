@@ -6,6 +6,8 @@ import { Voice } from './voice.js';
 import { Ambience } from './audio.js';
 import { UI } from './ui.js';
 
+// in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
+const MAX_DT = new URLSearchParams(location.search).has('answers') ? .3 : .05;
 const SCENE_FILE = new URLSearchParams(location.search).get('scene') || 'apple';
 
 const canvas = document.getElementById('scene');
@@ -14,9 +16,11 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .05, 200);
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 200);
 scene.add(camera); // so things the learner is handed can ride along with the camera
 
 const world = buildWorld(scene);
@@ -40,8 +44,9 @@ director.placeCamera(def.camera);
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), .05);
+  const dt = Math.min(clock.getDelta(), MAX_DT);
   director.update(dt);
+  world.update(director.time);
   for (const a of Object.values(actors)) a.update(dt, director.time);
   ui.update();
   renderer.render(scene, camera);

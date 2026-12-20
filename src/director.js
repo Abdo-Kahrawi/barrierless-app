@@ -37,10 +37,50 @@ export class Director {
       tw.fn(tw.ease(k));
       if (k >= 1) { this.tweens.splice(i, 1); tw.resolve(); }
     }
+    this.moveActors(dt);
     if (this.lookGoal) this.lookAt.lerp(this.pos(this.lookGoal), 1 - Math.exp(-dt * 2.5));
     this.camera.position.copy(this.camBase);
-    if (this.camWalking) this.camera.position.y += Math.sin(this.time * 8) * .025;
+    this.camera.position.y += this.camWalking ? Math.sin(this.time * 8) * .022 : Math.sin(this.time * 1.3) * .006;
     this.camera.lookAt(this.lookAt);
+  }
+
+  // Walking with simple steering, so people go around each other and the tree instead of through them.
+  moveActors(dt) {
+    const all = Object.values(this.actors);
+    for (const a of all) {
+      if (!a.goal) { a.speed = 0; continue; }
+      const p = a.group.position, g = a.goal;
+      const to = new THREE.Vector3(g.target.x - p.x, 0, g.target.z - p.z);
+      const dist = to.length();
+      if (dist < .05 || this.time > g.deadline) { a.speed = 0; a.goal = null; g.resolve(); continue; }
+      const sp = Math.min(g.speed, dist * 2.5 + .25);
+      const v = to.normalize().multiplyScalar(sp);
+      const obstacles = all.filter(o => o !== a).map(o => ({ x: o.group.position.x, z: o.group.position.z, r: o.radius }));
+      obstacles.push(this.world.trunk, { x: this.camBase.x, z: this.camBase.z, r: .35 });
+      for (const o of obstacles) {
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
+        const range = a.radius + o.r + .55;
+        if (d > range || d < 1e-4) continue;
+        const s = 1 - d / range;
+        v.x += (dx / d) * s * sp * 1.6; v.z += (dz / d) * s * sp * 1.6;      // push away
+        if (-(dx * to.x + dz * to.z) > 0) {                                   // it's ahead of us: step around it
+          let px = to.z, pz = -to.x;
+          if (px * dx + pz * dz < 0) { px = -px; pz = -pz; }
+          v.x += px * s * sp * 1.4; v.z += pz * s * sp * 1.4;
+        }
+      }
+      if (v.length() > sp) v.setLength(sp);
+      p.addScaledVector(v, dt);
+      a.speed = v.length();
+      if (a.speed > .05) a.faceYaw(Math.atan2(v.x, v.z));
+    }
+  }
+
+  walkTo(a, target, speed) {
+    return new Promise(resolve => {
+      const dist = a.group.position.distanceTo(target);
+      a.goal = { target, speed, resolve, deadline: this.time + dist / speed * 2 + 2 };
+    });
   }
 
   placeCamera({ at, look }) {
@@ -77,11 +117,29 @@ export class Director {
     actor.faceYaw(Math.atan2(p.x - g.x, p.z - g.z));
   }
 
+  // Arm straight out toward a target (keeps tracking it if it moves).
   point(actor, target) {
     this.faceTo(actor, target);
-    const p = this.pos(target), sh = actor.shoulder();
-    const elev = Math.atan2(p.y - sh.y, Math.hypot(p.x - sh.x, p.z - sh.z));
-    actor.setArm('R', -(Math.PI / 2 + elev), .1);
+    actor.setIK('R', () => {
+      const sh = actor.shoulderWorld('R');
+      return sh.clone().add(this.pos(target).sub(sh).normalize().multiplyScalar(.75));
+    }, [.3, -.2, -1]);
+  }
+
+  relaxArm(a) { if (a.holding) a.holdPose('R'); else a.setIK('R', null); }
+
+  // Who looks where while someone talks.
+  setLooks(speaker, s) {
+    const target = s.point || s.face;
+    const listeners = Object.entries(this.actors).filter(([n, a]) => a !== speaker && a.setIK);
+    if (speaker.setIK) {
+      if (target) speaker.look = () => this.pos(target);
+      else if (listeners.length) speaker.look = () => listeners[0][1].focus();
+    }
+    for (const [, l] of listeners) {
+      if (l.goal) continue;
+      l.look = s.point ? () => this.pos(s.point) : () => speaker.focus();
+    }
   }
 
   highlight(names, seconds = 3) {
@@ -100,13 +158,9 @@ export class Director {
   async do_walk(s) {
     const a = this.actors[s.who];
     const target = this.pos(s.to); target.y = 0;
-    const start = a.group.position.clone();
-    const dist = start.distanceTo(target);
-    if (dist < .01) return;
-    a.faceYaw(Math.atan2(target.x - start.x, target.z - start.z));
-    a.walking = true;
-    await this.tween(dist / (s.speed || 1.3), k => a.group.position.lerpVectors(start, target, k), 'linear');
-    a.walking = false;
+    if (a.group.position.distanceTo(target) < .02) return;
+    if (a.setIK) a.look = null;
+    await this.walkTo(a, target, s.speed || 1.3);
     if (s.face) this.faceTo(a, s.face);
   }
   do_run(s) { return this.do_walk({ speed: 3, ...s }); }
@@ -127,6 +181,7 @@ export class Director {
     const a = this.actors[s.who];
     if (s.face) this.faceTo(a, s.face);
     if (s.point) this.point(a, s.point);
+    this.setLooks(a, s);
     if (s.highlight) this.highlight(s.highlight, s.highlightSeconds || 3.5);
     if (s.label) this.ui.label(() => this.pos(s.label.target), s.label.word, s.label.seconds || 4);
     a.talking = true;
@@ -134,70 +189,89 @@ export class Director {
     await this.voice.speak(s.text, { ...a.voice, who: s.who });
     a.talking = false;
     this.ui.hideBubble(a, .8);
-    if (s.point && !s.keepPoint) a.setArm('R', a.holding ? -.5 : null);
+    if (s.point && !s.keepPoint) this.relaxArm(a);
     await this.wait(s.after ?? .35);
   }
 
   async do_drop(s) {
     const o = this.world.objects[s.object];
     const c = this.world.canopy;
-    await this.tween(.5, k => { c.rotation.z = Math.sin(k * Math.PI * 5) * .03 * (1 - k); }, 'linear');
+    await this.tween(.6, k => { c.position.x = Math.sin(k * Math.PI * 6) * .05 * (1 - k); }, 'linear');
     this.scene.attach(o);
-    const from = o.position.clone(), to = this.pos(s.to); to.y = .11;
-    await this.tween(.65, k => {
+    const from = o.position.clone(), to = this.pos(s.to); to.y = .1;
+    await this.tween(.62, k => {
       o.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k * k, from.z + (to.z - from.z) * k);
+      o.rotation.x = k * 2;
     }, 'linear');
     this.audio.thud();
     const roll = to.clone().add(new THREE.Vector3(.15, 0, .1));
-    await this.tween(.45, k => {
+    await this.tween(.5, k => {
       o.position.lerpVectors(to, roll, k);
-      o.position.y = to.y + Math.sin(k * Math.PI) * .12 * (1 - k);
-      o.rotation.z = -k * 2;
+      o.position.y = to.y + Math.sin(k * Math.PI) * .1 * (1 - k);
+      o.rotation.z = -k * 2.4;
     }, 'linear');
   }
 
   async do_pick(s) {
     const a = this.actors[s.who], o = this.world.objects[s.object];
-    this.point(a, s.object);
-    await this.wait(.7);
+    this.faceTo(a, s.object);
+    a.look = () => this.pos(s.object);
+    await this.wait(.35);
+    a.setIK('R', () => this.pos(s.object), [.5, -.9, -.2]);
+    await this.wait(.85);
     a.handR.attach(o);
-    const from = o.position.clone();
+    const from = o.position.clone(), fromQ = o.quaternion.clone(), idQ = new THREE.Quaternion();
     this.audio.pluck();
-    await this.tween(.25, k => o.position.lerpVectors(from, new THREE.Vector3(0, -.08, .02), k));
+    await this.tween(.25, k => { o.position.lerpVectors(from, new THREE.Vector3(0, 0, 0), k); o.quaternion.slerpQuaternions(fromQ, idQ, k); });
     a.holding = o;
-    a.setArm('R', -.5);
-    await this.wait(.5);
+    a.holdPose('R');
+    a.look = () => o.getWorldPosition(new THREE.Vector3());
+    await this.wait(.6);
+    a.look = null;
   }
 
   async do_eat(s) {
     const a = this.actors[s.who], o = this.world.objects[s.object];
-    if (a instanceof Object && 'nibbling' in a) {          // squirrel
+    if (a.paws) {                                          // squirrel: pick it up in its paws and nibble
+      a.paws.attach(o);
+      const from = o.position.clone();
+      a.sitTarget = 1;
+      const s0 = o.scale.x;
+      await this.tween(.4, k => { o.position.lerpVectors(from, new THREE.Vector3(0, -.1, .07), k); o.scale.setScalar(s0 * (1 - .3 * k)); });
       a.nibbling = true;
+      const s1 = o.scale.x;
       let next = 0;
       await this.tween(s.seconds || 5, k => {
-        o.scale.setScalar(1 - .4 * k);
-        if (k >= next) { this.audio.crunch(.35); next += .15; }
+        o.scale.setScalar(s1 * (1 - .35 * k));
+        if (k >= next) { this.audio.crunch(.3); next += .14; }
       }, 'linear');
       a.nibbling = false;
       return;
     }
-    a.setArm('R', -1.95, -.6);                            // hand to mouth
-    a.headTilt = .25;
-    await this.wait(.7);
+    a.look = null;
+    a.setIK('R', () => {                                   // bring the apple up to the mouth
+      const m = a.mouthWorld();
+      return m.add(a.headForward().multiplyScalar(.11)).add(new THREE.Vector3(0, -.05, 0));
+    }, [.6, -1, -.1]);
+    await this.wait(.8);
     this.audio.crunch(1);
-    o.scale.multiplyScalar(.85);
-    await this.wait(.5);
-    a.headTilt = 0;
-    a.setArm('R', -.5);
+    o.scale.multiplyScalar(.88);
     await this.wait(.6);
+    a.holdPose('R');
+    await this.wait(.7);
   }
 
   async do_offer(s) {
     const a = this.actors[s.who];
     this.faceTo(a, 'you');
-    await this.wait(.4);
-    a.setArm('R', -1.35, -.05);
-    await this.wait(.5);
+    a.look = () => this.pos('you');
+    await this.wait(.45);
+    a.setIK('R', () => {
+      const sh = a.shoulderWorld('R');
+      const dir = this.pos('you').sub(sh); dir.y = 0; dir.normalize();
+      return sh.addScaledVector(dir, .5).add(new THREE.Vector3(0, -.12, 0));
+    });
+    await this.wait(.6);
   }
 
   async do_give(s) {
@@ -205,8 +279,8 @@ export class Director {
     const giver = Object.values(this.actors).find(a => a.holding === o);
     this.camera.attach(o);
     const from = o.position.clone();
-    await this.tween(.9, k => o.position.lerpVectors(from, new THREE.Vector3(.22, -.3, -.65), k));
-    if (giver) { giver.holding = null; giver.setArm('R', null); }
+    await this.tween(.9, k => o.position.lerpVectors(from, new THREE.Vector3(.34, -.4, -1.05), k));
+    if (giver) { giver.holding = null; giver.setIK('R', null); }
   }
 
   async do_ask(s) {

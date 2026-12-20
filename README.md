@@ -34,9 +34,9 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 | Path | What it is |
 |---|---|
 | `scenes/apple.json` | The scene script: actors, camera, and steps such as `walk`, `say`, `pick`, `eat`, `ask`. Plain data, so an AI can write new scenes later. |
-| `src/director.js` | Plays a scene script step by step. |
-| `src/world.js` | Low-poly forest and the apple tree. |
-| `src/actors.js` | People, the squirrel, and apples. |
+| `src/director.js` | Plays a scene script step by step; walking uses simple steering so characters go around each other. |
+| `src/world.js` | Forest: sky, rolling ground with a dirt path, wind-blown grass (instanced), trees, the apple tree. |
+| `src/actors.js` | Stylised people (jointed limbs, faces that blink, two-bone arm IK so hands really reach things), the squirrel, apples. |
 | `src/voice.js` | Character speech, speech recognition, and recording the learner. |
 | `src/audio.js` | Synthesized forest sounds: wind, birds, crunch. |
 | `logos/` | Logo concepts. Open `logos/index.html`. |
