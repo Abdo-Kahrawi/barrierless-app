@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+  <filter id="concrete" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="4" result="grain"/>
+    <feColorMatrix in="grain" type="saturate" values="0" result="gray"/>
+    <feBlend in="SourceGraphic" in2="gray" mode="multiply" result="tex"/>
+    <feComposite in="tex" in2="SourceGraphic" operator="in"/>
+  </filter>
+  <filter id="glow" x="-20%" y="-200%" width="140%" height="500%">
+    <feGaussianBlur stdDeviation="9"/>
+  </filter>
+  <filter id="softglow" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="4"/>
+  </filter>
+
+  <mask id="hole"><rect width="512" height="512" fill="#fff"/><polygon points="323.7,262.0 322.4,284.0 312.2,304.1 296.4,321.5 273.2,325.3 250.1,329.3 237.7,304.1 217.4,299.4 197.4,285.5 199.7,262.0 198.3,238.8 223.3,229.5 232.8,211.5 252.7,209.4 272.4,202.9 292.3,209.5 299.0,231.0 311.6,244.0" fill="#000"/></mask>
+  <linearGradient id="ray" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0" stop-color="#ffe680" stop-opacity="0"/>
+    <stop offset=".45" stop-color="#ffe680" stop-opacity=".7"/>
+    <stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="#1f2326"/>
+<g mask="url(#hole)">
+  <g transform="translate(10,12)" fill="#4a4844"><text x="256" y="372" text-anchor="middle" font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="340">B</text></g>
+  <g fill="#a9a79f" filter="url(#concrete)"><text x="256" y="372" text-anchor="middle" font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="340">B</text></g>
+</g>
+<g transform="rotate(-28 262 262)">
+  <rect x="-40" y="232" width="620" height="60" fill="url(#ray)" filter="url(#glow)"/>
+  <rect x="-40" y="250" width="620" height="24" rx="12" fill="url(#ray)"/>
+</g>
+<circle cx="262" cy="262" r="40" fill="#fffbe6" filter="url(#softglow)"/>
+<polygon points="379.9,231.2 371.2,240.3 358.5,233.0 368.3,218.0" fill="#9c9b96" filter="url(#concrete)"/>
+  <polygon points="473.9,155.7 471.2,164.7 455.6,167.6 452.0,153.3 452.4,139.6 465.0,142.3" fill="#8a8a86" filter="url(#concrete)"/>
+  <polygon points="424.1,201.8 421.4,205.3 416.3,202.6 417.3,198.2 422.0,195.7" fill="#8a8a86" filter="url(#concrete)"/>
+  <polygon points="420.7,164.0 411.7,173.7 406.2,165.7 413.7,157.1" fill="#76756f" filter="url(#concrete)"/>
+  <polygon points="473.4,143.5 465.7,147.8 459.5,146.5 455.2,142.9 461.9,135.0 469.8,136.1" fill="#76756f" filter="url(#concrete)"/>
+  <polygon points="444.9,144.2 434.9,155.4 429.3,160.5 422.5,146.5 425.6,137.7 440.0,138.7" fill="#b1afa8" filter="url(#concrete)"/>
+  <polygon points="359.8,224.7 352.1,235.5 344.0,234.4 345.3,221.2 353.5,218.5" fill="#b1afa8" filter="url(#concrete)"/>
+  <polygon points="386.1,163.9 374.3,174.8 363.0,160.5 373.6,150.3" fill="#b1afa8" filter="url(#concrete)"/>
+  <polygon points="457.9,168.8 455.1,173.3 448.5,171.1 447.0,165.4 454.7,161.9" fill="#8a8a86" filter="url(#concrete)"/>
+  <polygon points="452.6,147.4 444.2,157.1 435.2,148.8 432.7,140.4 447.4,134.3" fill="#76756f" filter="url(#concrete)"/>
+  <polygon points="440.9,156.6 437.0,163.6 423.3,163.0 422.0,153.3 427.5,145.2 435.1,146.4" fill="#9c9b96" filter="url(#concrete)"/>
+  <polygon points="417.9,116.8 411.7,128.5 397.3,125.5 397.9,109.4 411.7,106.4" fill="#76756f" filter="url(#concrete)"/>
+  <polygon points="442.6,99.7 438.8,103.8 431.7,102.8 435.3,95.7 440.3,95.6" fill="#9c9b96" filter="url(#concrete)"/>
+  <polygon points="410.7,159.2 404.1,166.2 397.3,161.9 396.7,156.1 403.9,154.0" fill="#76756f" filter="url(#concrete)"/>
+  <polygon points="480.8,158.2 476.9,166.3 468.8,160.7 469.6,152.6 475.9,152.8" fill="#b1afa8" filter="url(#concrete)"/>
+  <polygon points="429.0,201.3 419.4,215.4 408.3,219.1 403.4,204.6 410.8,192.5 422.0,190.7" fill="#b1afa8" filter="url(#concrete)"/>
+</svg>

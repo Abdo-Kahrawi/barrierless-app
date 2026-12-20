@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barrierless — apple</title>
+  <link rel="icon" href="logos/icon-b-beam.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="overlay"></div>
+
+  <div id="mic" class="hidden">
+    <div class="mic-ring"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></div>
+    <div id="transcript"></div>
+  </div>
+
+  <form id="typed" class="hidden" autocomplete="off">
+    <input id="typed-input" placeholder="…" aria-label="Your answer">
+    <button type="submit" aria-label="Send">➤</button>
+  </form>
+
+  <div id="start" class="card-screen">
+    <div class="card">
+      <img src="logos/wordmark-punctured.svg" alt="Barrierless" class="start-logo">
+      <p class="tag">Watch. Listen. Answer out loud.</p>
+      <button id="start-btn">Enter the forest</button>
+      <p class="small">Uses your microphone and speakers. Works best in Chrome.</p>
+    </div>
+  </div>
+
+  <div id="end" class="card-screen hidden">
+    <div class="card">
+      <div class="end-word" id="end-word"></div>
+      <div id="end-recordings"></div>
+      <button id="again-btn">↺</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
