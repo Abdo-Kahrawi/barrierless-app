@@ -1,0 +1,93 @@
+{
+  "word": "bonjour",
+  "world": "paris",
+  "lang": "fr-FR",
+  "languageName": "French",
+  "level": "complete beginner who has only heard a few greetings on the street",
+  "camera": {"at": [3.3, 1.65, 50], "look": [3.4, 1.6, 34]},
+  "actors": {
+    "hugo": {"type": "human", "build": "m", "at": [4.0, 0, 37.5], "yaw": 180, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#3b2a1e", "top": "#2b4a6b", "pants": "#c9b99a", "shoes": "#5a3a22", "voice": {"names": ["Thomas", "Jacques", "Daniel"], "pitch": 0.95, "rate": 0.95}},
+    "camille": {"type": "human", "build": "f", "at": [3.5, 0, 9], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buns", "hairColor": "#5a3420", "top": "#b5413a", "pants": "#2b2f3a", "shoes": "#1d1d1d", "voice": {"names": ["Amélie", "Aurélie", "Audrey", "Marie"], "pitch": 1.1, "rate": 0.95}},
+    "serveur": {"type": "human", "build": "m", "at": [4.75, 0, 34.9], "yaw": -120, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Jacques", "Thomas", "Daniel"], "pitch": 0.85, "rate": 0.95}},
+    "laurent": {"type": "human", "build": "m", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#4a3426", "beard": true, "top": "#6b2d3a", "pants": "#2f3b55", "shoes": "#3b2618", "voice": {"names": ["Thomas", "Jacques", "Daniel"], "pitch": 0.9, "rate": 0.9}},
+    "passante": {"type": "human", "build": "f", "at": [-6.6, 0, 40], "skin": "dark", "hairStyle": "Hair_Long", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#2b3a55", "shoes": "#ffffff", "sleeves": "short", "loop": [[-6.6, -10], [-6.6, 45]], "speed": 1.2},
+    "passant": {"type": "human", "build": "m", "at": [-6.2, 0, -5], "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#6b5a48", "top": "#3f6e4a", "pants": "#2a2a2a", "shoes": "#8a1c1c", "loop": [[-6.2, 48], [-6.2, -12]], "speed": 1.3}
+  },
+  "agents": {
+    "laurent": {
+      "name": "Laurent",
+      "persona": "You are the father of a Parisian host family: in your forties, friendly, a little playful, and you speak clearly and a bit slowly to your new guest.",
+      "situation": "You live at number 12, rue des Lilas, in Paris. Your family is hosting a young foreign student who arrives today; you have never met. They have just knocked, you opened the door and greeted them. Use \"tu\" with them.",
+      "start": "The learner has knocked on your door and you have just opened it.",
+      "goals": [
+        {"id": "greet", "text": "The learner greets you (bonjour, salut, bonsoir...)."},
+        {"id": "how_are_you", "text": "You ask how they are (Ça va ?) and they answer how they are."},
+        {"id": "names", "text": "You say your name (Moi, c'est Laurent) and they tell you theirs."}
+      ],
+      "wrapUp": "say their name back warmly and invite them inside (for example \"Entre, entre !\"), with the welcome or beckon gesture.",
+      "maxTurns": 8
+    }
+  },
+  "steps": [
+    {"do": "parallel", "steps": [
+      {"do": "camera", "to": [3.2, 1.65, 27.2], "look": [3.6, 1.55, 23], "duration": 19},
+      {"do": "walk", "who": "hugo", "to": [4.0, 0, 23.6], "speed": 1.2},
+      {"do": "walk", "who": "camille", "to": [3.45, 0, 22.4], "speed": 1.2, "delay": 1},
+      {"do": "sequence", "steps": [
+        {"do": "wait", "seconds": 9},
+        {"do": "say", "who": "serveur", "text": "Bonjour !", "face": "you", "gesture": "wave", "label": {"target": "serveur", "word": "bonjour", "seconds": 3}}
+      ]}
+    ]},
+    {"do": "camera", "look": [3.65, 1.6, 23.0], "duration": 0.8},
+    {"do": "say", "who": "hugo", "text": "Bonjour, Camille !", "face": "camille", "gesture": "wave", "label": {"target": "hugo", "word": "bonjour", "seconds": 2.6}},
+    {"do": "say", "who": "camille", "text": "Salut, Hugo ! Ça va ?", "face": "hugo", "gesture": "wave", "label": {"target": "camille", "word": "ça va ?", "seconds": 2.6}},
+    {"do": "say", "who": "hugo", "text": "Ça va bien, merci. Et toi ?", "gesture": "nod", "label": {"target": "hugo", "word": "ça va bien", "seconds": 2.6}},
+    {"do": "say", "who": "camille", "text": "Très bien ! Bonne journée !", "gesture": "thumbsUp"},
+    {"do": "say", "who": "hugo", "text": "Merci, à bientôt !", "gesture": "wave"},
+    {"do": "parallel", "steps": [
+      {"do": "walk", "who": "camille", "to": [3.9, 0, 62], "speed": 1.25},
+      {"do": "walk", "who": "hugo", "to": [3.7, 0, -40], "speed": 1.3, "delay": 0.4},
+      {"do": "sequence", "steps": [
+        {"do": "camera", "look": "camille", "duration": 2.2},
+        {"do": "camera", "look": [4.4, 2.2, 3.0], "duration": 1.2},
+        {"do": "camera", "to": [3.3, 1.65, 6.2], "look": "door", "duration": 15}
+      ]}
+    ]},
+    {"do": "camera", "to": [3.55, 1.65, 3.0], "look": "door", "duration": 2},
+    {"do": "knock"},
+    {"do": "wait", "seconds": 0.8},
+    {"do": "parallel", "steps": [
+      {"do": "door", "open": true, "seconds": 1.4},
+      {"do": "walk", "who": "laurent", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},
+      {"do": "camera", "look": "laurent", "duration": 2}
+    ]},
+    {"do": "converse", "who": "laurent", "opening": "Ah, bonjour ! Bienvenue !", "openingGesture": "welcome", "record": "you at the door",
+     "offline": {
+       "branches": {
+         "greet": {"match": ["bonjour", "salut", "bonsoir", "coucou", "hello", "hi"], "steps": [
+           {"do": "ask", "who": "laurent", "text": "Ça va ?", "retryText": "Ça va bien ?", "retries": 1, "record": "you saying how you are",
+            "branches": {
+              "well": {"match": ["ça va", "ca va", "bien", "très bien", "super", "oui", "génial"], "steps": [
+                {"do": "say", "who": "laurent", "text": "Très bien ! Moi aussi, ça va bien.", "face": "you", "gesture": "nod"}
+              ]},
+              "almost": {"match": ["bon", "bonne", "good", "fine", "ok", "okay"], "steps": [
+                {"do": "say", "who": "laurent", "text": "Ah, tu vas bien ? Super ! Moi aussi.", "face": "you", "gesture": "thumbsUp"}
+              ]},
+              "other": {"match": [], "steps": [
+                {"do": "say", "who": "laurent", "text": "Ça va bien ? Oui ? Super !", "face": "you", "gesture": "thumbsUp"}
+              ]}
+            },
+            "fallback": "other"},
+           {"do": "say", "who": "laurent", "text": "Moi, c'est Laurent. Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+         ]},
+         "none": {"match": [], "steps": [
+           {"do": "say", "who": "laurent", "text": "Bonjour, bonjour ! Moi, c'est Laurent. Entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+         ]}
+       },
+       "fallback": "none"
+     },
+     "then": [{"do": "gesture", "who": "laurent", "name": "beckon", "seconds": 1.6}]
+    },
+    {"do": "end", "word": "bonjour"}
+  ]
+}

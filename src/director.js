@@ -9,8 +9,8 @@ const EASE = {
 };
 
 export class Director {
-  constructor({ scene, camera, world, actors, ui, voice, audio }) {
-    Object.assign(this, { scene, camera, world, actors, ui, voice, audio });
+  constructor({ scene, camera, world, actors, ui, voice, audio, sceneName }) {
+    Object.assign(this, { scene, camera, world, actors, ui, voice, audio, sceneName });
     this.tweens = [];
     this.time = 0;
     this.camBase = new THREE.Vector3();
@@ -200,7 +200,11 @@ export class Director {
     if (s.point) this.point(a, s.point);
     this.setLooks(a, s);
     if (s.highlight) this.highlight(s.highlight, s.highlightSeconds || 3.5);
-    if (s.label) this.ui.label(() => this.pos(s.label.target), s.label.word, s.label.seconds || 4);
+    if (s.label) {
+      // a word labelled on a person sits at chest height, so it doesn't cover their speech bubble
+      const onPerson = !!this.actors[s.label.target];
+      this.ui.label(() => this.pos(s.label.target).add(new THREE.Vector3(0, onPerson ? -.62 : 0, 0)), s.label.word, s.label.seconds || 4);
+    }
     if (s.gesture && a.gesture) a.gesture(s.gesture, s.gestureSeconds || 1.8);
     a.talking = true;
     this.ui.bubble(a, s.text);
@@ -368,9 +372,55 @@ export class Director {
   match(heard, branches) {
     const text = [heard.text, ...heard.alts].join(' | ').toLowerCase();
     for (const b of Object.values(branches)) {
-      if (b.match.some(w => new RegExp(`\\b${w}\\b`).test(text))) return b;
+      // letter-aware word boundaries, so accented words like "ça" match too
+      if (b.match.some(w => new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u').test(text))) return b;
     }
     return null;
+  }
+
+  // A free conversation with a character who thinks with Claude (see tools/server.mjs and the scene's "agents").
+  // The character opens, then each turn: listen -> ask the server for the character's move -> say it with a gesture.
+  // If Claude is unavailable, the scene's scripted "offline" branches handle what the learner said.
+  async do_converse(s) {
+    const a = this.actors[s.who];
+    const history = [];
+    await this.do_say({ who: s.who, text: s.opening, face: 'you', gesture: s.openingGesture, after: .1 });
+    history.push({ role: 'character', text: s.opening, gesture: s.openingGesture });
+    const max = s.maxTurns || 8;
+    for (let turn = 1; turn <= max; turn++) {
+      const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8, label: turn === 1 ? s.record : null });
+      this.ui.heard(heard.text, true);
+      a.look = () => this.pos('you');
+      this.ui.bubble(a, '…');
+      const move = await this.think(s, history, heard, turn);
+      this.ui.hideBubble(a, 0);
+      if (!move) {                                   // no Claude: scripted fallback from here on
+        if (turn === 1 && s.offline) return this.runBranch(heard, s.offline);
+        return this.run(s.then || []);
+      }
+      if (move.recast) console.info(`[${s.who}] recast: ${move.recast}`);
+      history.push({ role: 'learner', text: heard.text, alts: heard.alts, turn });
+      await this.do_say({ who: s.who, text: move.say, face: 'you', gesture: move.gesture === 'none' ? null : move.gesture, after: .15 });
+      history.push({ role: 'character', text: move.say, gesture: move.gesture });
+      if (move.done) break;
+    }
+    if (s.then) await this.run(s.then);
+  }
+
+  async think(s, history, heard, turn) {
+    try {
+      const r = await fetch('/api/talk', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scene: this.sceneName, agent: s.agent || s.who, history, heard, turn }),
+      });
+      if (!r.ok) { console.info('AI unavailable:', (await r.json().catch(() => ({}))).reason || r.status); return null; }
+      return await r.json();
+    } catch { return null; }
+  }
+
+  runBranch(heard, { branches, fallback }) {
+    const b = this.match(heard, branches) || branches[fallback];
+    return this.run(b.steps);
   }
 
   async do_end(s) { this.ui.endCard(s.word, this.voice.recordings); }

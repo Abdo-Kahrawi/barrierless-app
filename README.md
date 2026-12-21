@@ -2,26 +2,36 @@
 
 Learn words the way children do, by watching them happen. There are no translations.
 
-There are two scenes. Each one lets you watch first, then brings you into the conversation.
+There are three scenes. Each one lets you watch first, then brings you into the conversation.
 
-- **apple** (a forest): you stand by an apple tree while Mia, Leo and Sam arrive. Mia offers Leo an
-  apple ("Yes, please!" with a nod) and then Sam ("No, thank you." with a raised palm), so you see
-  *yes* and *no* happen before anyone asks you. Then Mia turns to you: *"Would you like an apple?"*
-- **hello** (a city street): you walk down a busy street and pass Tom and Anna greeting each other.
-  Then you knock on the door of number 12, the father opens it and greets you, and you answer.
+- **bonjour** (Paris, in French): you walk down a Paris street. A waiter says *bonjour* as you pass,
+  and Hugo and Camille greet each other (*Bonjour ! Salut ! Ça va ? Ça va bien, merci. Et toi ?*).
+  Then you knock at number 12, where your host family lives. The father, Laurent, opens the door and
+  you have a real conversation with him: he is an AI character (Claude) who only speaks French, keeps
+  it simple, and never corrects you openly. If you say *"je suis bon"*, he answers
+  *"Ah, tu vas bien ? Super !"*, modelling the right words the way a person would.
+- **apple** (a forest): Mia offers Leo an apple ("Yes, please!" with a nod) and Sam ("No, thank you."
+  with a raised palm) before she turns to you: *"Would you like an apple?"*
+- **hello** (a city street): you pass Tom and Anna greeting each other, then the father at number 12
+  greets you and you answer.
 
 You answer out loud, and at the end you can play back your own voice.
 
+## AI characters
+
+Characters in a `converse` step think with Claude (`claude-opus-5-5`) through the local server
+(`tools/server.mjs`). Each one has a brief in its scene file (`"agents"`): who they are, the
+situation, the goals of the exchange, and how to close it. They answer with a line, a gesture,
+and (for the developer) the recast they used; the server console prints each line.
+
+To turn them on, sign in once with Anthropic's CLI (`brew install anthropics/tap/ant`, then
+`ant auth login`), or put `ANTHROPIC_API_KEY=...` in a `.env` file (it is never committed).
+Without either, the scene still works with its scripted lines.
+
 ## Run it
 
-Double-click `start.command`, or run:
-
-```bash
-./start.command        # serves on http://localhost:5173 and opens your browser
-```
-
-Use **Chrome** for voice answers, because it has speech recognition. Allow the microphone when asked.
-In browsers without speech recognition, a text box appears instead.
+Double-click `start.command` (or run `npm install` once, then `npm start`) and open
+http://localhost:5173 in Chrome. Allow the microphone. Needs Node.js.
 
 ## Human-sounding voices (ElevenLabs)
 
@@ -40,9 +50,11 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 |---|---|
 | `scenes/*.json` | Scene scripts: actors, camera, and steps such as `walk`, `say`, `gesture`, `pick`, `hand`, `ask`, `door`. Plain data, so an AI can write new scenes later. |
 | `src/director.js` | Plays a scene script step by step; walking uses simple steering so characters go around each other. |
+| `tools/server.mjs` | Local server: serves the app and runs the AI characters (`POST /api/talk`). |
+| `src/human.js` | Realistic people: Quaternius Universal Base Characters + Universal Animation Library (both CC0, in `assets/`), with clothes painted on by body zone, head look, arm IK and gestures. |
 | `src/person.js` | People: clothing (shirts, sweaters, open jackets, belts), faces with eyes that look and blink, articulated fingers, arm IK, and gestures (nod, shake, wave, palm "no", thumbs up, shrug, beckon, laugh). |
 | `src/worlds/forest.js` | Forest: sky, rolling ground with a dirt path, wind-blown grass (instanced), trees, the apple tree. |
-| `src/worlds/street.js` | City street: shopfronts, sidewalks, traffic, lamps, trees, and the family house whose door opens. |
+| `src/worlds/street.js` | City street (generic or Paris: Haussmann facades, balconies, mansard roofs, café terrace, Morris column), traffic, and the family house whose door opens. |
 | `src/actors.js` | Shared actor base, the squirrel, apples. |
 | `src/voice.js` | Character speech, speech recognition, and recording the learner. |
 | `src/audio.js` | Synthesized sounds: forest wind and birds, city traffic, knocks, a door creak. |
@@ -50,4 +62,4 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 | `vendor/three.module.js` | Three.js r160. No build step and no npm install. |
 
 Testing: `http://localhost:5173/?answers=yes,apple` plays the apple scene with automatic typed answers;
-`?scene=hello&answers=hello,good` does the same for the hello scene.
+`?scene=hello&answers=hello,good` and `?scene=bonjour&answers=bonjour,je suis bon` do the same for the other scenes.

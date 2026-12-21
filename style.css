@@ -60,3 +60,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3e6;
 .card .scene-btn:nth-child(2).selected { box-shadow: 0 0 0 3px #fffdf7, 0 0 0 6px #2a6f97; }
 .scene-word { font-size: 26px; font-weight: 800; }
 .scene-place { font-size: 13px; opacity: .85; }
+.card .scene-btn:nth-child(3) { background: #1d4f91; }
+.card .scene-btn:nth-child(3).selected { box-shadow: 0 0 0 3px #fffdf7, 0 0 0 6px #1d4f91; }
+.scenes { flex-wrap: wrap; }

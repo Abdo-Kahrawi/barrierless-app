@@ -1,0 +1,401 @@
+// Realistic people: Quaternius "Universal Base Characters" (CC0) driven by the
+// "Universal Animation Library" (CC0) for walking, idling and talking.
+// On top of the animation we add: head and eye direction (look at whoever talks),
+// arm IK (reach, hold, hand things over, point) and gestures (wave, nod, shrug, palm "no"...).
+// The base characters wear underwear only, so clothes are painted onto the body in the shader,
+// zone by zone from the skin weights (torso and arms = top, hips and legs = trousers, feet = shoes).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Actor } from './actors.js';
+
+const loader = new GLTFLoader();
+const cache = new Map();
+const load = url => { if (!cache.has(url)) cache.set(url, loader.loadAsync(url)); return cache.get(url); };
+const texLoader = new THREE.TextureLoader();
+const texCache = new Map();
+const tex = url => {
+  if (!texCache.has(url)) {
+    const t = texLoader.load(url); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t);
+  }
+  return texCache.get(url);
+};
+
+const P = './assets/people/';
+const smooth = (dt, rate) => 1 - Math.exp(-dt * rate);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Clothing zones by bone.
+const ZONE = {
+  spine_01: 'top', spine_02: 'top', spine_03: 'top', clavicle_l: 'top', clavicle_r: 'top',
+  upperarm_l: 'upper', upperarm_r: 'upper', lowerarm_l: 'lower', lowerarm_r: 'lower',
+  pelvis: 'pants', thigh_l: 'pants', thigh_r: 'pants', calf_l: 'pants', calf_r: 'pants',
+  foot_l: 'shoes', foot_r: 'shoes', ball_l: 'shoes', ball_r: 'shoes',
+};
+
+function dressBody(mesh, o) {
+  const geo = mesh.geometry;
+  const idx = geo.attributes.skinIndex, wts = geo.attributes.skinWeight;
+  const bones = mesh.skeleton.bones;
+  const n = idx.count, cloth = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const z = { top: 0, upper: 0, lower: 0, pants: 0, shoes: 0 };
+    for (let k = 0; k < 4; k++) {
+      const name = bones[idx.getComponent(i, k)]?.name;
+      const zone = ZONE[name];
+      if (zone) z[zone] += wts.getComponent(i, k);
+    }
+    cloth[i * 4] = z.top + z.upper;          // shirt body + upper arms
+    cloth[i * 4 + 1] = z.lower;              // forearms (long sleeves only)
+    cloth[i * 4 + 2] = z.pants;
+    cloth[i * 4 + 3] = z.shoes;
+  }
+  geo.setAttribute('aCloth', new THREE.BufferAttribute(cloth, 4));
+  geo.computeBoundingBox();
+  const e = geo.boundingBox.getSize(new THREE.Vector3());
+  const unit = Math.max(e.x, e.y, e.z) / o.H;          // geometry units per metre
+
+  const m = mesh.material.clone();
+  const light = o.skin === 'light';
+  m.map = tex(P + (o.build === 'f'
+    ? (light ? 'T_Superhero_Female_Light_BaseColor.png' : 'T_Superhero_Female_Dark_BaseColor.png')
+    : (light ? 'T_Superhero_Male_Ligh.png' : 'T_Superhero_Male_Dark.png')));
+  if (o.skinTint) m.color = new THREE.Color(o.skinTint);
+  const u = {
+    uTop: { value: new THREE.Color(o.top || '#3a6ea5') },
+    uPants: { value: new THREE.Color(o.pants || '#2e3440') },
+    uShoes: { value: new THREE.Color(o.shoes || '#2a1f18') },
+    uLong: { value: o.sleeves === 'short' ? 0 : 1 },
+    uInflate: { value: .009 * unit },
+    uUnit: { value: unit },
+    uPattern: { value: o.pattern === 'stripes' ? 1 : 0 },
+  };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aCloth;\nvarying vec4 vCloth;\nvarying vec3 vBind;\nuniform float uLong, uInflate;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCloth = aCloth; vBind = position;
+        float cw = clamp(aCloth.x + aCloth.y * uLong + aCloth.z + aCloth.w, 0.0, 1.0);
+        transformed += normal * uInflate * smoothstep(.3, .7, cw) * (1.0 + aCloth.w * 1.5 + aCloth.x * .8);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vCloth;\nvarying vec3 vBind;\nuniform vec3 uTop, uPants, uShoes;\nuniform float uLong, uPattern, uUnit;\nfloat clothW;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float top = vCloth.x + vCloth.y * uLong, pants = vCloth.z, shoes = vCloth.w;
+          clothW = smoothstep(.42, .58, clamp(top + pants + shoes, 0.0, 1.0));
+          vec3 topC = uTop;
+          if (uPattern > .5) topC *= .82 + .18 * step(.5, fract(vBind.y / uUnit * 18.0));
+          // crisp edges between garments: whichever zone dominates wins
+          vec3 lowC = mix(uPants, uShoes, smoothstep(-.06, .06, shoes - pants));
+          vec3 c = mix(lowC, topC, smoothstep(-.06, .06, top - max(pants, shoes)));
+          float belt = smoothstep(.16, .04, abs(top - pants)) * step(.3, top) * step(.3, pants);   // a belt where shirt meets trousers
+          c = mix(c, vec3(.09, .07, .05), belt * .9);
+          // a little woven texture and shading from the body map so folds still read
+          float lum = dot(sampledDiffuseColor.rgb, vec3(.3, .59, .11));
+          float weave = .96 + .04 * sin(vMapUv.x * 900.0) * sin(vMapUv.y * 900.0);
+          c *= weave * (.9 + .2 * clamp(lum * 1.6, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, c, clothW);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .93, clothW);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothW * .9));');
+  };
+  m.customProgramCacheKey = () => 'dressed';
+  mesh.material = m;
+}
+
+export class Human extends Actor {
+  static async create(o) {
+    const [body, anims] = await Promise.all([
+      load(P + (o.build === 'f' ? 'Superhero_Female_FullBody.gltf' : 'Superhero_Male_FullBody.gltf')),
+      load('./assets/anim/UAL1_Standard.glb'),
+    ]);
+    const hair = o.hairStyle ? await load(P + o.hairStyle + '.gltf') : null;
+    const beard = o.beard ? await load(P + 'Hair_Beard.gltf') : null;
+    return new Human(o, body, anims, [hair, beard].filter(Boolean));
+  }
+
+  constructor(o, body, anims, extras) {
+    o = { hairColor: '#4a3426', ...o };
+    super(new THREE.Group());
+    this.name = o.name;
+    this.voice = o.voice || {};
+    this.color = o.color || o.top || '#555';
+    this.look = null; this.talking = false; this.holding = null;
+    this.handPose = { L: 'relaxed', R: 'relaxed' };
+    this.radius = .3;
+    this.ik = { L: null, R: null };
+    this.ikW = { L: 0, R: 0 };
+    this.gestures = [];
+
+    const model = this.model = SkeletonUtils.clone(body.scene);
+    this.group.add(model);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const H = this.H = o.heightM || (o.build === 'f' ? 1.66 : 1.78) * (o.height || 1);
+    const s = H / (box.max.y - box.min.y);
+    model.scale.setScalar(s);
+    model.position.y = -box.min.y * s;
+    model.updateMatrixWorld(true);
+
+    const bones = this.bones = {};
+    model.traverse(n => {
+      if (n.isBone) bones[n.name] = n;
+      if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; }
+      if (n.isSkinnedMesh && /Superhero/i.test(n.material.name)) dressBody(n, { ...o, H });
+      if (n.isMesh && /Hair/i.test(n.material?.name) && o.hairColor) { n.material = n.material.clone(); n.material.color.set(o.hairColor); }
+    });
+
+    // Hair and beard come modelled in place for the bind pose: parent them to the head bone.
+    const head = bones.Head;
+    const inv = new THREE.Matrix4().copy(head.matrixWorld).invert();
+    const modelInv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    for (const g of extras) {
+      const piece = g.scene.clone(true);
+      piece.traverse(n => {
+        if (!n.isMesh) return;
+        n.castShadow = true;
+        n.material = n.material.clone();
+        if (o.hairColor) n.material.color.set(o.hairColor);
+      });
+      // piece is in model space (bind pose): bring it into head-bone space
+      const holder = new THREE.Group();
+      holder.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, model.matrixWorld));
+      holder.add(piece);
+      head.add(holder);
+    }
+    void modelInv;
+
+    // The base bodies are superhero-athletic: slim chest and arms toward everyday proportions.
+    // (Bones are long along local y, so x/z scale changes thickness only; the neck undoes the chest scale for the head.)
+    const slim = o.build === 'f' ? { chest: .95, arm: .9 } : { chest: .9, arm: .82 };
+    bones.spine_03.scale.set(slim.chest, 1, slim.chest);
+    bones.neck_01.scale.set(1 / slim.chest, 1, 1 / slim.chest);
+    for (const side of ['l', 'r']) {
+      bones[`upperarm_${side}`].scale.set(slim.arm, 1, slim.arm);
+      bones[`hand_${side}`].scale.set(1 / slim.arm * .95, 1, 1 / slim.arm * .95);
+    }
+    model.updateMatrixWorld(true);
+
+    // A hand anchor for holding things (palm centre, slightly in front).
+    for (const side of ['L', 'R']) {
+      const hand = bones[`hand_${side.toLowerCase()}`];
+      const anchor = new THREE.Object3D();
+      const mid = bones[`middle_01_${side.toLowerCase()}`];
+      anchor.position.copy(mid.position).multiplyScalar(.9);
+      hand.add(anchor);
+      this[`hand${side}`] = anchor;
+    }
+
+    // Bone axes measured in the bind pose: "along the bone" (toward its child) and "forward" for the head.
+    const axis = (b, child) => child.position.clone().normalize();
+    this.ax = {
+      upperarm_l: axis(bones.upperarm_l, bones.lowerarm_l), upperarm_r: axis(bones.upperarm_r, bones.lowerarm_r),
+      lowerarm_l: axis(bones.lowerarm_l, bones.hand_l), lowerarm_r: axis(bones.lowerarm_r, bones.hand_r),
+      thigh_l: axis(bones.thigh_l, bones.calf_l), thigh_r: axis(bones.thigh_r, bones.calf_r),
+      calf_l: axis(bones.calf_l, bones.foot_l), calf_r: axis(bones.calf_r, bones.foot_r),
+    };
+    const fwdLocal = b => { const q = b.getWorldQuaternion(new THREE.Quaternion()).invert(); return new THREE.Vector3(0, 0, 1).applyQuaternion(q); };
+    this.headFwd = fwdLocal(bones.Head); this.neckFwd = fwdLocal(bones.neck_01);
+    const wp = b => b.getWorldPosition(new THREE.Vector3());
+    this.len = {
+      a: wp(bones.upperarm_r).distanceTo(wp(bones.lowerarm_r)),
+      b: wp(bones.lowerarm_r).distanceTo(wp(bones.hand_r)),
+    };
+    this.eyeHeight = wp(bones.Head).y + .09 * H / 1.75;
+
+    // Animation: idle, walk and talk loops, cross-faded by what the person is doing.
+    this.mixer = new THREE.AnimationMixer(model);
+    const clip = name => {
+      const c = anims.animations.find(a => a.name === name).clone();
+      c.tracks = c.tracks.filter(t => t.name.endsWith('.quaternion'));   // rotations only: fits any body size
+      return c;
+    };
+    this.actions = {};
+    for (const [k, n] of Object.entries({ idle: 'Idle_Loop', walk: 'Walk_Loop', talk: 'Idle_Talking_Loop' })) {
+      const a = this.mixer.clipAction(clip(n));
+      a.play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0);
+      a.time = Math.random() * a.getClip().duration;
+      this.actions[k] = a;
+    }
+    this.weights = { idle: 1, walk: 0, talk: 0 };
+    // finger bones' bind pose is an open hand: we ease the animated fists toward it
+    this.fingers = [];
+    model.traverse(n => { if (n.isBone && /^(index|middle|ring|pinky|thumb)_0[123]_/.test(n.name)) this.fingers.push([n, n.quaternion.clone()]); });
+    this.lookDir = new THREE.Vector3(0, 0, 1);
+    this.lookW = 0;
+  }
+
+  // ---------- API used by the director ----------
+  focus() { return this.bones.Head.getWorldPosition(new THREE.Vector3()).add(_v1.set(0, .1 * this.H / 1.75, 0)); }
+  headForward() { return this.lookDir.clone(); }
+  mouthWorld() {
+    const p = this.bones.Head.getWorldPosition(new THREE.Vector3());
+    const f = _v1.set(0, 0, 1).applyQuaternion(this.group.quaternion);
+    return p.addScaledVector(f, .09).add(_v2.set(0, .02, 0));
+  }
+  shoulderWorld(side = 'R') { return this.bones[`upperarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3()); }
+  handWorld(side = 'R') { return this[`hand${side}`].getWorldPosition(new THREE.Vector3()); }
+
+  setIK(side, fn, pole) { this.ik[side] = fn ? { fn, pole: pole ? new THREE.Vector3(...pole) : null } : null; }
+  holdPose(side = 'R') {
+    const s = side === 'R' ? -1 : 1, H = this.H;
+    this.setIK(side, () => this.group.localToWorld(new THREE.Vector3(s * .17, .56 * H, .3)), [s * -.3, -1, -.2]);
+    this.handPose[side] = 'grip';
+  }
+  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; }
+
+  gesture(name, seconds = 1.6) {
+    return new Promise(resolve => this.gestures.push({ name, t: 0, d: seconds, resolve }));
+  }
+
+  // ---------- per-frame ----------
+  update(dt, time) {
+    this.turn(dt);
+    // locomotion blend
+    const walking = this.speed > .08;
+    const goal = { idle: walking ? 0 : (this.talking ? .25 : 1), walk: walking ? 1 : 0, talk: !walking && this.talking ? .75 : 0 };
+    for (const k in goal) {
+      this.weights[k] += (goal[k] - this.weights[k]) * smooth(dt, 6);
+      this.actions[k].setEffectiveWeight(this.weights[k]);
+    }
+    this.actions.walk.timeScale = walking ? clamp(this.speed / 1.15, .5, 2.2) : 1;
+    this.mixer.update(dt);
+    for (const [bone, rest] of this.fingers) bone.quaternion.slerp(rest, this.holding ? .2 : .55);
+    this.model.updateMatrixWorld(true);
+
+    // The library's idle is an athletic, wide stance: pull it toward a relaxed everyday stand.
+    const relax = this.weights.idle + this.weights.talk * .6;
+    if (relax > .02) {
+      const q = this.group.quaternion, b = this.bones;
+      for (const [side, sx] of [['l', 1], ['r', -1]]) {
+        this.aim(b[`thigh_${side}`], this.ax[`thigh_${side}`], _v4.set(sx * .05, -1, .02).applyQuaternion(q), .7 * relax);
+        this.aim(b[`calf_${side}`], this.ax[`calf_${side}`], _v4.set(sx * .01, -1, -.03).applyQuaternion(q), .7 * relax);
+        this.aim(b[`upperarm_${side}`], this.ax[`upperarm_${side}`], _v4.set(sx * .16, -1, .03).applyQuaternion(q), .55 * this.weights.idle);
+        this.aim(b[`lowerarm_${side}`], this.ax[`lowerarm_${side}`], _v4.set(sx * .05, -1, .25).applyQuaternion(q), .45 * this.weights.idle);
+      }
+    }
+
+    // gestures
+    let G = null;
+    for (let i = this.gestures.length - 1; i >= 0; i--) {
+      const g = this.gestures[i];
+      g.t += dt;
+      if (g.t >= g.d) { this.gestures.splice(i, 1); g.resolve(); continue; }
+      G = g;
+    }
+    const pose = G ? this.gesturePose(G, time) : null;
+
+    // head look (plus gesture head motion)
+    this.updateLook(dt, pose);
+
+    // arms: gesture > IK
+    for (const side of ['R', 'L']) {
+      const gArm = pose?.arms?.[side];
+      const want = gArm ? pose.w : (this.ik[side] ? 1 : 0);
+      this.ikW[side] += (want - this.ikW[side]) * smooth(dt, 7);
+      if (this.ikW[side] < .01) continue;
+      let target, pole;
+      if (gArm) { target = this.group.localToWorld(_v3.set(...gArm.at)); pole = gArm.pole; }
+      else if (this.ik[side]) { target = this.ik[side].fn(); pole = this.ik[side].pole; }
+      else continue;
+      this.solveArm(side, target, pole, Math.min(1, this.ikW[side]));
+    }
+  }
+
+  // Rotate a bone so that its local `axis` points along `dirWorld`, blended by w.
+  aim(bone, axis, dirWorld, w) {
+    bone.parent.getWorldQuaternion(_q1);
+    bone.getWorldQuaternion(_q2);
+    const cur = _v1.copy(axis).applyQuaternion(_q2).normalize();
+    const delta = _q3.setFromUnitVectors(cur, _v2.copy(dirWorld).normalize());
+    // local' = Qp^-1 * delta * Qp * local
+    const local = bone.quaternion.clone();
+    const next = _q1.clone().invert().multiply(delta).multiply(_q1).multiply(local);
+    bone.quaternion.copy(local).slerp(next, w);
+    bone.updateMatrixWorld(true);
+  }
+
+  solveArm(side, T, pole, w) {
+    const s = side.toLowerCase(), b = this.bones;
+    const S = b[`upperarm_${s}`].getWorldPosition(new THREE.Vector3());
+    const { a, b: bl } = this.len;
+    const to = T.clone().sub(S); let d = to.length();
+    d = clamp(d, Math.abs(a - bl) + .01, (a + bl) * .995);
+    const dir = to.normalize();
+    const cosA = clamp((a * a + d * d - bl * bl) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    // elbow bends toward the pole: default down and slightly out
+    const sideSign = side === 'R' ? -1 : 1;
+    const P = (pole ? pole.clone() : new THREE.Vector3(sideSign * .4, -1, -.3)).applyQuaternion(this.group.quaternion);
+    const n = P.sub(dir.clone().multiplyScalar(P.dot(dir))).normalize();
+    const E = S.clone().addScaledVector(dir, a * cosA).addScaledVector(n, a * sinA);
+    const Tn = S.clone().addScaledVector(dir, d);
+    this.aim(b[`upperarm_${s}`], this.ax[`upperarm_${s}`], E.clone().sub(S), w);
+    const E2 = b[`lowerarm_${s}`].getWorldPosition(new THREE.Vector3());
+    this.aim(b[`lowerarm_${s}`], this.ax[`lowerarm_${s}`], Tn.sub(E2), w);
+  }
+
+  updateLook(dt, pose) {
+    const b = this.bones, head = b.Head;
+    const hp = head.getWorldPosition(_v4);
+    let want = 0;
+    const bodyQ = this.group.quaternion;
+    const desired = _v3.set(0, 0, 1).applyQuaternion(bodyQ);
+    if (this.look) {
+      const t = this.look();
+      const d = t.clone().sub(hp);
+      const local = d.applyQuaternion(bodyQ.clone().invert());
+      const yaw = clamp(Math.atan2(local.x, local.z), -1.2, 1.2);
+      const pitch = clamp(Math.atan2(local.y, Math.hypot(local.x, local.z)), -.6, .5);
+      desired.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).applyQuaternion(bodyQ);
+      want = 1;
+    }
+    this.lookW += (want - this.lookW) * smooth(dt, 4);
+    this.lookDir.lerp(desired, smooth(dt, 6)).normalize();
+    if (this.lookW > .01) {
+      this.aim(b.neck_01, this.neckFwd, this.lookDir, .35 * this.lookW);
+      this.aim(head, this.headFwd, this.lookDir, .8 * this.lookW);
+    }
+    if (pose?.head) {
+      const { yaw = 0, pitch = 0, roll = 0 } = pose.head;
+      const right = _v1.set(1, 0, 0).applyQuaternion(bodyQ);
+      const fwd = _v2.set(0, 0, 1).applyQuaternion(bodyQ);
+      const R = new THREE.Quaternion().setFromAxisAngle(UP, yaw * pose.w)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(right, pitch * pose.w))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(fwd, roll * pose.w));
+      head.parent.getWorldQuaternion(_q1);
+      head.quaternion.premultiply(_q1.clone().invert().multiply(R).multiply(_q1));
+      head.updateMatrixWorld(true);
+    }
+  }
+
+  // Gesture shapes. Arm targets are in body space (metres; x = the person's left, y up, z forward).
+  gesturePose(g, time) {
+    const k = g.t / g.d, H = this.H;
+    const w = Math.min(1, g.t / .25, (g.d - g.t) / .3);
+    const t = g.t;
+    const R = -1, L = 1;                 // x sign for each side
+    const sh = .82 * H;                  // shoulder height
+    switch (g.name) {
+      case 'nod': return { w, head: { pitch: Math.sin(t * 9) * .22 } };
+      case 'shake': return { w, head: { yaw: Math.sin(t * 9) * .35 } };
+      case 'laugh': return { w, head: { pitch: -.18 + Math.sin(t * 14) * .05, roll: .06 } };
+      case 'think': return { w, head: { roll: .12, pitch: -.08 }, arms: { R: { at: [R * .05, sh + .02, .16], pole: new THREE.Vector3(-.3, -1, 0) } } };
+      case 'wave': return { w, head: { roll: .05 }, arms: { R: { at: [R * (.36 + Math.sin(t * 11) * .07), sh + .32, .14], pole: new THREE.Vector3(-1, -.6, 0) } } };
+      case 'palmNo': return { w, head: { yaw: Math.sin(t * 8) * .22 }, arms: { R: { at: [R * (.08 + Math.sin(t * 10) * .05), sh - .02, .4], pole: new THREE.Vector3(-1, -.5, 0) } } };
+      case 'thumbsUp': return { w, head: { pitch: .08 }, arms: { R: { at: [R * .16, sh - .12, .38], pole: new THREE.Vector3(-1, -1, 0) } } };
+      case 'shrug': return { w, head: { roll: .14 }, arms: {
+        R: { at: [R * .38, sh - .42, .22], pole: new THREE.Vector3(-1, -.3, -.5) },
+        L: { at: [L * .38, sh - .42, .22], pole: new THREE.Vector3(1, -.3, -.5) } } };
+      case 'beckon': return { w, head: { pitch: Math.sin(t * 6) * .06 }, arms: { R: { at: [R * .2, sh - .15, .3 + Math.sin(t * 9) * .1], pole: new THREE.Vector3(-1, -1, 0) } } };
+      case 'pointSelf': return { w, head: { pitch: .1 }, arms: { R: { at: [R * .02, sh - .14, .16], pole: new THREE.Vector3(-1, -1, 0) } } };
+      case 'welcome': return { w, head: { pitch: -.05, roll: .05 }, arms: {
+        R: { at: [R * .36, sh - .5, .34], pole: new THREE.Vector3(-.6, -1, -.4) },
+        L: { at: [L * .36, sh - .5, .34], pole: new THREE.Vector3(.6, -1, -.4) } } };
+      default: return { w };
+    }
+  }
+}

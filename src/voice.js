@@ -1,4 +1,4 @@
-// Characters speak with the browser's text-to-speech (American English voices).
+// Characters speak with the browser's text-to-speech in the scene's language (voice.lang).
 // The learner answers by voice: speech recognition + a recording they can play back later.
 
 function loadVoices() {
@@ -20,6 +20,7 @@ export class Voice {
     this.SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     this.stream = null;
     this.mode = 'voice';
+    this.lang = 'en-US';
   }
 
   async init() {
@@ -32,8 +33,8 @@ export class Voice {
   }
 
   pickVoice({ names = [] }) {
-    const us = this.voices.filter(v => /^en[-_]US/i.test(v.lang));
-    const en = us.length ? us : this.voices.filter(v => /^en/i.test(v.lang));
+    const exact = this.voices.filter(v => v.lang.replace('_', '-').toLowerCase() === this.lang.toLowerCase());
+    const en = exact.length ? exact : this.voices.filter(v => v.lang.slice(0, 2).toLowerCase() === this.lang.slice(0, 2).toLowerCase());
     for (const n of names) {
       const v = en.find(v => v.name.includes(n));
       if (v) return v;
@@ -67,7 +68,7 @@ export class Voice {
       const u = new SpeechSynthesisUtterance(text);
       const v = this.pickVoice(cfg);
       if (v) u.voice = v;
-      u.lang = 'en-US';
+      u.lang = this.lang;
       u.pitch = cfg.pitch ?? 1;
       u.rate = cfg.rate ?? .9;
       let done = false;
@@ -95,7 +96,7 @@ export class Voice {
     if (this.mode === 'type') return ui.typeAnswer().then(text => ({ text, alts: [] }));
     return new Promise(resolve => {
       const rec = new this.SR();
-      rec.lang = 'en-US';
+      rec.lang = this.lang;
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = 4;

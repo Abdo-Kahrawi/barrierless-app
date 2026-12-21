@@ -2,3 +2,5 @@
 .DS_Store
 tools/.venv/
 __pycache__/
+assets/*.zip
+node_modules/

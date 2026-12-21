@@ -3,6 +3,7 @@ import { buildForest } from './worlds/forest.js';
 import { buildStreet } from './worlds/street.js';
 import { Squirrel } from './actors.js';
 import { Person } from './person.js';
+import { Human } from './human.js';
 import { Director } from './director.js';
 import { Voice } from './voice.js';
 import { Ambience } from './audio.js';
@@ -12,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const autoAnswers = params.get('answers');               // test hook: ?answers=yes,apple
 // in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
 const MAX_DT = autoAnswers ? .3 : .05;
-const WORLDS = { forest: buildForest, street: buildStreet };
+const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }) };
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -40,16 +41,20 @@ function loadScene(name) {
     const world = WORLDS[def.world || 'forest'](scene);
     const actors = {};
     for (const [id, a] of Object.entries(def.actors)) {
-      const actor = a.type === 'squirrel' ? new Squirrel() : new Person({ ...a, name: id });
+      const actor = a.type === 'squirrel' ? new Squirrel()
+        : a.type === 'human' ? await Human.create({ ...a, name: id })
+        : new Person({ ...a, name: id });
       actor.group.position.set(...a.at);
       actor.setYaw(((a.yaw || 0) * Math.PI) / 180);
       scene.add(actor.group);
       actors[id] = actor;
     }
     voice.loadClips(name);
-    const director = new Director({ scene, camera, world, actors, ui, voice, audio });
+    voice.lang = def.lang || 'en-US';
+    const director = new Director({ scene, camera, world, actors, ui, voice, audio, sceneName: name });
     director.placeCamera(def.camera);
     current = { name, def, world, actors, director };
+    window.__app = current;
     document.querySelectorAll('[data-scene]').forEach(b => b.classList.toggle('selected', b.dataset.scene === name));
   })();
   loading = { name, promise };

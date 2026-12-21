@@ -1,0 +1,13 @@
+{
+  "name": "barrierless",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node tools/server.mjs" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "three": "0.160.0"
+  }
+}
