@@ -77,4 +77,6 @@ clothes, with motion-captured idle, walking, talking, waving, nodding, head-shak
 (`assets/anim/rocketbox.json`, built from the library's FBX clips by `tools/convert-anims.html`).
 `src/everyday.js` loads them; head-turning, arm reaching and the other gestures are shared with the
 older characters in `src/human.js`. A scene picks a person with `"avatar": "Female_Adult_05"`;
-`tools/people.html` shows any of them side by side.
+`tools/people.html` shows any of them side by side. `tools/hands.html?mode=hold|offer|pick|eat|point|thumbs` is a close-up of one hand (finger poses, wrist, the apple and its bites).
+
+Greetings between people are scene steps: `{"do": "handshake", "a": "marta", "b": "lucia"}` and `{"do": "hug", "a": "pablo", "b": "lucia"}`.

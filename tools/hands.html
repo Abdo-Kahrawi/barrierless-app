@@ -1,0 +1,49 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0;background:#bcc"><div id=end class=hidden></div>
+<!-- Dev viewer for hands: ?mode=hold|offer|pick|eat|point|thumbs|wave|shake|hug&who=Female_Adult_08&cam=x,y,z&at=x,y,z -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { Everyday } from './src/everyday.js';
+import { makeApple } from './src/actors.js';
+const q = new URLSearchParams(location.search);
+const mode = q.get('mode') || 'hold';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color('#c9d6dc');
+s.add(new THREE.HemisphereLight('#dfefff', '#6b5a48', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.2); sun.position.set(3, 6, 5); sun.castShadow = true; s.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#9a9488' })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .05, 100);
+const cp = (q.get('cam') || '0.6,1.4,1.6').split(',').map(Number), at = (q.get('at') || '-0.1,1.15,0.3').split(',').map(Number);
+cam.position.set(...cp); cam.lookAt(...at);
+const p = await Everyday.create({ avatar: q.get('who') || 'Female_Adult_08', name: 'p' });
+s.add(p.group);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const apple = makeApple(); s.add(apple);
+window.apple = apple; window.p = p;
+let t = 0, last = performance.now(), phase = 0;
+const fwd = V(0, 0, 1), up = V(0, 1, 0);
+function setup() {
+  if (mode === 'hold') { p.handR.attach(apple); apple.position.set(0, 0, 0); p.holding = apple; p.holdPose('R'); }
+  if (mode === 'offer') { p.handR.attach(apple); apple.position.set(0, 0, 0); p.holding = apple; p.handPose.R = 'cup'; p.palm.R = () => up;
+    p.setIK('R', () => p.shoulderWorld('R').add(V(0, -.12, .5)), [.5, -1, -.2]); }
+  if (mode === 'pick') { apple.position.set(-.2, 1.95, .45); p.handPose.R = 'open'; p.palm.R = () => V(0, .3, 1);
+    p.setIK('R', () => apple.getWorldPosition(V()), [.5, -.9, -.2]); }
+  if (mode === 'eat') { p.handR.attach(apple); apple.position.set(0, 0, 0); p.holding = apple; p.handPose.R = 'grip';
+    p.palm.R = () => V(.8, .7, 0).applyQuaternion(p.group.quaternion).addScaledVector(p.headForward(), -.3);
+    p.setIK('R', () => p.mouthWorld().add(p.headForward().multiplyScalar(.065)).add(V(0, -.015, 0)), [-.5, -1, .5]); }
+  if (mode === 'point') { p.handPose.R = 'point'; p.palm.R = () => V(0, -1, 0); p.setIK('R', () => V(-.5, 1.5, .5)); }
+  if (mode === 'thumbs') { p.handPose.R = 'thumbsUp'; p.palm.R = () => V(1, 0, 0); p.setIK('R', () => V(-.16, 1.25, .38)); }
+  if (mode === 'leftgrip') { p.handL.attach(apple); apple.position.set(0, 0, 0); p.holding = apple; p.holdPose('L'); }
+}
+setup();
+function frame() {
+  const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if (mode === 'eat' && t > 2.5 && !phase) { phase = 1; apple.userData.bite(apple.worldToLocal(p.mouthWorld())); }
+  if (mode === 'eat' && t > 3.5 && phase === 1) { phase = 2; apple.userData.bite(apple.worldToLocal(p.mouthWorld())); }
+  if (q.has('bite') && t > 2 && !window.bit) { window.bit = 1; for (let i = 0; i < +q.get('bite'); i++) apple.userData.bite(apple.worldToLocal(cam.position.clone())); }
+  p.update(dt, t);
+  r.render(s, cam); requestAnimationFrame(frame);
+}
+frame(); window.__ok = 1;
+</script></body></html>

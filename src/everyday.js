@@ -94,13 +94,26 @@ export class Everyday extends Rigged {
 
     // Bind-pose measurements (T-pose): bone axes, head forward, arm lengths, height.
     model.updateMatrixWorld(true);
+    // Hands: the anchor is the middle of the grip (just off the palm, where an apple sits),
+    // fingers are listed per side so they can be curled into poses.
+    this.fingers = { L: [], R: [] };
+    this.handBindQ = {};
     for (const side of ['L', 'R']) {
       const s = side.toLowerCase();
+      const hand = b[`hand_${s}`];
+      this.handBindQ[side] = hand.quaternion.clone();
       const anchor = new THREE.Object3D();
-      anchor.position.copy(b[`middle_${s}`].position).multiplyScalar(.9);
-      b[`hand_${s}`].add(anchor);
+      anchor.position.copy(b[`middle_${s}`].position).multiplyScalar(.68).add(PALM.clone().multiplyScalar(GRIP_OUT));
+      hand.add(anchor);
       this[`hand${side}`] = anchor;
+      for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) {
+        const bone = raw[`Bip01_${side}_Finger${f}${j ? j : ''}`];
+        if (bone) this.fingers[side].push({ bone, f, j, q: bone.quaternion.clone() });
+      }
     }
+    this.fingerW = { L: 0, R: 0 }; this.fingerCur = { L: 'relaxed', R: 'relaxed' };
+    this.wristW = { L: 0, R: 0 };
+    this.palm = { L: null, R: null };     // functions giving the wanted palm direction (world)
     const axis = child => child.position.clone().normalize();
     this.ax = {};
     for (const s of ['l', 'r']) Object.assign(this.ax, {
@@ -145,7 +158,7 @@ export class Everyday extends Rigged {
 
   gesture(name, seconds = 1.6) {
     const a = this.gestureActions[name];
-    if (!a) return super.gesture(name, seconds);
+    if (!a || (this.holding && name === 'wave')) return super.gesture(name, seconds);
     if (name === 'nod' || name === 'shake') super.gesture(name, Math.min(seconds, 1.2));   // the captured nod is subtle: add a clear one
     return new Promise(resolve => {
       const d = a.getClip().duration;
@@ -179,8 +192,78 @@ export class Everyday extends Rigged {
     this.model.updateMatrixWorld(true);
   }
 
+  // Wrist and fingers. The wrist turns the palm toward this.palm[side]() (most of the roll goes
+  // into the forearm, as in a real arm, so the wrist doesn't twist like a towel); fingers blend
+  // from the animation into the named pose in this.handPose[side].
+  updateHands(dt) {
+    const b = this.bones;
+    for (const side of ['L', 'R']) {
+      const s = side.toLowerCase(), hand = b[`hand_${s}`], fore = b[`lowerarm_${s}`];
+      const ikOn = this.ikW[side];
+      // a gesture using this arm brings its own hand shape and palm direction
+      const gh = this.gestureHand?.includes(side) ? GESTURE_HANDS[this.gestureName] : null;
+      const sideX = side === 'R' ? -1 : 1;
+      const palmFn = gh?.palm ? () => new THREE.Vector3(gh.palm[0] * sideX, gh.palm[1], gh.palm[2]).applyQuaternion(this.group.quaternion) : this.palm[side];
+      const wantW = palmFn && (this.ik[side] || gh) ? 1 : 0;
+      this.wristW[side] += (wantW - this.wristW[side]) * smooth(dt, 6);
+      const w = Math.min(this.wristW[side], ikOn);
+      if (w > .01 && palmFn) {
+        fore.getWorldQuaternion(_qa);
+        const A = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();       // forearm axis
+        const P = _b.copy(palmFn()).normalize();
+        const Pp = P.clone().addScaledVector(A, -P.dot(A));
+        if (Pp.lengthSq() > 1e-4) {
+          Pp.normalize();
+          // roll the forearm about its own axis toward the wanted palm (straight wrist)
+          _qb.copy(_qa).multiply(this.handBindQ[side]);
+          const Ps = _c.copy(PALM).applyQuaternion(_qb); Ps.addScaledVector(A, -Ps.dot(A)).normalize();
+          let ang = Math.atan2(_d.crossVectors(Ps, Pp).dot(A), Ps.dot(Pp));
+          ang = clamp(ang, -1.9, 1.9) * .85 * w;
+          fore.parent.getWorldQuaternion(_qc);
+          const R = new THREE.Quaternion().setFromAxisAngle(A, ang);
+          fore.quaternion.premultiply(_qc.clone().invert().multiply(R).multiply(_qc));
+          fore.updateMatrixWorld(true);
+          // the hand: fingers along the forearm, palm toward P
+          fore.getWorldQuaternion(_qa);
+          const F = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();
+          const Py = P.clone().addScaledVector(F, -P.dot(F)).normalize();
+          const Z = new THREE.Vector3().crossVectors(F, Py);
+          _m.makeBasis(F, Py, Z);
+          const want = new THREE.Quaternion().setFromRotationMatrix(_m);
+          const local = _qc.copy(_qa).invert().multiply(want);
+          hand.quaternion.slerp(local, w);
+          hand.updateMatrixWorld(true);
+        }
+      }
+      // fingers
+      const poseName = gh?.hand || this.handPose[side];
+      const pose = HAND_POSES[poseName];
+      const fw = pose ? 1 : 0;
+      if (pose) this.fingerCur[side] = poseName;
+      this.fingerW[side] += (fw - this.fingerW[side]) * smooth(dt, 9);
+      const cur = HAND_POSES[this.fingerCur[side]];
+      if (this.fingerW[side] > .01 && cur) {
+        for (const { bone, f, j, q } of this.fingers[side]) {
+          _qb.setFromAxisAngle(ZAX, cur.c[f][j]);
+          _qc.copy(q).multiply(_qb);
+          if (f === 0 && j === 0 && cur.s) _qc.multiply(_qa.setFromAxisAngle(YAX, cur.s));
+          bone.quaternion.slerp(_qc, this.fingerW[side]);
+        }
+        hand.updateMatrixWorld(true);
+      }
+    }
+  }
+
+  // IK aims the grip point (the hand anchor), not the wrist: shift the target by last frame's wrist-to-grip offset.
+  solveArm(side, T, pole, w) {
+    const anchor = this[`hand${side}`], wrist = this.bones[`hand_${side.toLowerCase()}`];
+    const off = anchor.getWorldPosition(_c).sub(wrist.getWorldPosition(_d));
+    super.solveArm(side, T.clone().sub(off), pole, w);
+  }
+
   // Face: the jaw moves while speaking and the eyes blink now and then.
   afterUpdate(dt, time) {
+    this.updateHands(dt);
     const b = this.bones;
     if (b.jaw) {
       const want = this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1)) : 0;
@@ -197,6 +280,34 @@ export class Everyday extends Rigged {
     }
   }
 }
+// Hand-local directions (3ds Max biped): x runs along the fingers, +y is the palm side
+// (fingers curl about +z toward +y). Units are the model's centimetres.
+const PALM = new THREE.Vector3(0, 1, 0), GRIP_OUT = 4.6;
+const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
+// Finger curl (radians) per finger [thumb, index, middle, ring, pinky] and joint [base, mid, tip]; thumb spread in s.
+const HAND_POSES = {
+  open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },
+  grip: { c: [[.35, .35, .25], [.75, .7, .45], [.8, .72, .45], [.85, .75, .45], [.9, .78, .45]], s: .25 },
+  cup: { c: [[.2, .2, .1], [.35, .4, .25], [.35, .4, .25], [.4, .45, .25], [.45, .45, .25]], s: .1 },
+  shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
+  point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
+  fist: { c: [[.6, .6, .4], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
+  thumbsUp: { c: [[-.2, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]], s: -.3 },
+};
+
+// Hand shape and palm direction (body space, x toward the person's left for the left hand) per gesture.
+const GESTURE_HANDS = {
+  wave: { hand: 'open', palm: [0, 0, 1] },
+  palmNo: { hand: 'open', palm: [0, 0, 1] },
+  thumbsUp: { hand: 'thumbsUp', palm: [-1, 0, 0] },
+  pointSelf: { hand: 'point', palm: [-.3, -1, 0] },
+  think: { hand: 'fist', palm: [0, 0, -1] },
+  beckon: { hand: 'cup', palm: [0, 1, 0] },
+  shrug: { hand: 'open', palm: [0, 1, .2] },
+  welcome: { hand: 'open', palm: [0, 1, .3] },
+};
+
 // Face-rig directions in bone space (3ds Max biped: x runs along the bone, toward the head top).
 const JAW_AXIS = new THREE.Vector3(0, 0, 1), JAW_MAX = .18;
 const LID_AXIS = new THREE.Vector3(-1, 0, 0), LID_TOP = .5, LID_BOT = .12;

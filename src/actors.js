@@ -32,26 +32,72 @@ function lathe(profile, material, segments = 28) {
   return new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), material);
 }
 
+// A real-sized apple (about 9 cm across) with streaky red skin. bite(dirLocal) scoops a bite
+// out of the side facing dirLocal and shows the pale flesh inside.
+const APPLE_R = .046;
 export function makeApple() {
   const g = new THREE.Group();
-  const skin = new THREE.MeshPhysicalMaterial({ color: 0xc81e1e, roughness: .35, clearcoat: .6, clearcoatRoughness: .4 });
-  // apple shape: a lathe with the dimples at top and bottom
   const prof = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16, a = t * Math.PI;
-    const r = Math.sin(a) * (1 - .12 * Math.pow(t, 3)) * .105 + (t < .08 || t > .92 ? 0 : .004);
-    prof.push([Math.max(.001, r), -Math.cos(a) * .095 + (t > .9 ? -(t - .9) * .12 : 0) + (t < .1 ? (.1 - t) * .12 : 0)]);
+  const N = 36;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, a = t * Math.PI;
+    const r = Math.sin(a) * (1 - .14 * Math.pow(t, 3)) * APPLE_R + (t < .06 || t > .94 ? 0 : .0015);
+    prof.push(new THREE.Vector2(Math.max(.0005, r), (-Math.cos(a) * .9 + (t > .88 ? -(t - .88) * 1.1 : 0) + (t < .1 ? (.1 - t) * 1.1 : 0)) * APPLE_R));
   }
-  const body = lathe(prof, skin, 20);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.006, .009, .07, 5), soft(0x5b3a1e));
-  stem.position.y = .11; stem.rotation.z = .2;
-  const leafGeo = new THREE.SphereGeometry(.04, 8, 6); leafGeo.scale(1, .18, .45);
+  const geo = new THREE.LatheGeometry(prof, 44);
+  // vertex colours: deep red with yellow-green streaks, lighter near the bottom
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color(), red = new THREE.Color('#a3101a'), dark = new THREE.Color('#6a0a10'), gold = new THREE.Color('#d9a73a');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ang = Math.atan2(z, x), h = y / APPLE_R;
+    const streak = .5 + .5 * Math.sin(ang * 9 + Math.sin(ang * 3) * 2);
+    c.copy(red).lerp(dark, .35 * streak * (h + 1) / 2).lerp(gold, Math.max(0, -h - .2) * .7 + (1 - streak) * .12);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const skin = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: .38, clearcoat: .5, clearcoatRoughness: .35 });
+  const body = new THREE.Mesh(geo, skin);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.0018, .0028, .022, 6), soft(0x5b3a1e));
+  stem.position.y = APPLE_R * .95; stem.rotation.z = .25;
+  const leafGeo = new THREE.SphereGeometry(.016, 8, 6); leafGeo.scale(1, .16, .45);
   const leaf = new THREE.Mesh(leafGeo, soft(0x4f9a35, { side: THREE.DoubleSide }));
-  leaf.position.set(.04, .13, 0); leaf.rotation.z = .5;
+  leaf.position.set(.014, APPLE_R * 1.08, 0); leaf.rotation.z = .5;
   g.add(body, stem, leaf);
   shadowAll(g);
   g.userData.skin = skin;
+  g.userData.bites = 0;
+  g.userData.bite = dirLocal => biteApple(body, dirLocal, g.userData.bites++);
   return g;
+}
+
+function biteApple(mesh, dir, n) {
+  const geo = mesh.geometry, pos = geo.attributes.position, col = geo.attributes.color;
+  const d = dir.clone().normalize();
+  // later bites go a little to the side of the first
+  d.applyAxisAngle(new THREE.Vector3(0, 1, 0), n ? (n % 2 ? .55 : -.55) * Math.ceil(n / 2) : 0);
+  const rb = APPLE_R * .55;                                      // a mouth-sized scoop
+  const center = d.clone().multiplyScalar(APPLE_R * 1.22);       // sphere centre just outside the skin
+  const flesh = new THREE.Color('#f4e7bf'), edge = new THREE.Color('#efd99a');
+  const v = new THREE.Vector3(), rel = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    rel.copy(v).sub(center);
+    const dist = rel.length();
+    // tooth marks: the scoop's rim is scalloped
+    const side = rel.clone().addScaledVector(d, -rel.dot(d));
+    const ang = Math.atan2(side.dot(new THREE.Vector3(0, 1, 0)), side.dot(new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize()));
+    const r = rb * (1 + .07 * Math.cos(ang * 7));
+    if (dist < r) {
+      v.copy(center).addScaledVector(rel.normalize(), r);
+      pos.setXYZ(i, v.x, v.y, v.z);
+      col.setXYZ(i, flesh.r, flesh.g, flesh.b);
+    } else if (dist < r * 1.08) {
+      col.setXYZ(i, edge.r, edge.g, edge.b);                     // a thin rim of skin-edge flesh
+    }
+  }
+  pos.needsUpdate = col.needsUpdate = true;
+  geo.computeVertexNormals();
 }
 
 export class Actor {

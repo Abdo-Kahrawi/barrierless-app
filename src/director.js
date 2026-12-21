@@ -125,7 +125,7 @@ export class Director {
       const sh = actor.shoulderWorld('R');
       return sh.clone().add(this.pos(target).sub(sh).normalize().multiplyScalar(.75));
     }, [.3, -.2, -1]);
-    if (!actor.holding) actor.handPose.R = 'point';
+    if (!actor.holding) { actor.handPose.R = 'point'; if (actor.palm) actor.palm.R = () => new THREE.Vector3(0, -1, 0); }
   }
 
   relaxArm(a) { if (a.holding) a.holdPose('R'); else a.release('R'); }
@@ -252,7 +252,9 @@ export class Director {
     await this.wait(.35);
     a.setIK('R', () => this.pos(s.object), [.5, -.9, -.2]);
     a.handPose.R = 'open';
+    if (a.palm) a.palm.R = () => new THREE.Vector3(0, .35, 1).applyQuaternion(a.group.quaternion);
     await this.wait(.85);
+    a.handPose.R = 'grip';
     a.handR.attach(o);
     const from = o.position.clone(), fromQ = o.quaternion.clone(), idQ = new THREE.Quaternion();
     this.audio.pluck();
@@ -283,16 +285,22 @@ export class Director {
       return;
     }
     a.look = null;
-    a.setIK('R', () => {                                   // bring the apple up to the mouth
-      const m = a.mouthWorld();
-      return m.add(a.headForward().multiplyScalar(.11)).add(new THREE.Vector3(0, -.05, 0));
-    }, [.6, -1, -.1]);
-    await this.wait(.8);
-    this.audio.crunch(1);
-    o.scale.multiplyScalar(.88);
-    await this.wait(.6);
-    a.holdPose('R');
-    await this.wait(.7);
+    const bites = s.bites || 2;
+    const mouthTarget = () => a.mouthWorld().add(a.headForward().multiplyScalar(.068)).add(new THREE.Vector3(0, -.03, 0));
+    for (let i = 0; i < bites; i++) {
+      a.setIK('R', mouthTarget, [-.5, -1, .5]);           // elbow down and out, apple in front of the mouth
+      a.handPose.R = 'grip';
+      if (a.palm) a.palm.R = () => new THREE.Vector3(.8, .7, 0).applyQuaternion(a.group.quaternion).addScaledVector(a.headForward(), -.3);
+      await this.wait(.9);
+      this.audio.crunch(1);
+      o.userData.bite?.(o.worldToLocal(a.mouthWorld()));
+      if (a.bones?.jaw) a.talking = true;                 // chewing
+      a.holdPose('R');
+      a.look = () => o.getWorldPosition(new THREE.Vector3());
+      await this.wait(i < bites - 1 ? .9 : 1.2);
+      a.talking = false;
+      a.look = null;
+    }
   }
 
   async do_offer(s) {
@@ -303,8 +311,10 @@ export class Director {
     a.setIK('R', () => {
       const sh = a.shoulderWorld('R');
       const dir = this.pos(to).sub(sh); dir.y = 0; dir.normalize();
-      return sh.addScaledVector(dir, .5).add(new THREE.Vector3(0, -.12, 0));
-    });
+      return sh.addScaledVector(dir, .45).add(new THREE.Vector3(0, -.2, 0));
+    }, [.5, -1, -.3]);
+    a.handPose.R = 'cup';
+    if (a.palm) a.palm.R = () => new THREE.Vector3(0, 1, 0);
     await this.wait(.6);
   }
 
@@ -316,11 +326,22 @@ export class Director {
       return a.add(b).multiplyScalar(.5).add(new THREE.Vector3(0, -.18, 0));
     };
     this.faceTo(from, s.to); this.faceTo(to, s.from);
+    // the one receiving steps in to arm's length first
+    const gap = from.group.position.distanceTo(to.group.position);
+    if (gap > .95) {
+      const dir = from.group.position.clone().sub(to.group.position).setY(0).normalize();
+      await this.stepTo(to, to.group.position.clone().addScaledVector(dir, gap - .85), s.from, .9);
+    }
     from.look = () => mid(); to.look = () => mid();
     from.setIK('R', () => mid(), [.6, -1, -.3]);
-    to.setIK('R', () => mid().add(new THREE.Vector3(0, -.04, 0)), [.6, -1, -.3]);
+    to.setIK('R', () => o.getWorldPosition(new THREE.Vector3()), [.6, -1, -.3]);
     to.handPose.R = 'open';
+    from.handPose.R = 'cup';
+    if (from.palm) from.palm.R = () => new THREE.Vector3(0, 1, 0);
+    if (to.palm) to.palm.R = () => new THREE.Vector3(0, -1, 0);
     await this.wait(1.0);
+    to.handPose.R = 'grip';
+    await this.wait(.25);
     to.handR.attach(o);
     const p0 = o.position.clone();
     await this.tween(.25, k => o.position.lerpVectors(p0, new THREE.Vector3(), k));
@@ -330,6 +351,96 @@ export class Director {
     to.holdPose('R');
     from.look = () => to.focus(); to.look = () => o.getWorldPosition(new THREE.Vector3());
     await this.wait(.5);
+  }
+
+  // A short step straight to a spot (no steering), still facing `faceTarget`: used to close in for a greeting.
+  async stepTo(a, target, faceTarget, seconds = .9) {
+    const from = a.group.position.clone();
+    const dist = from.distanceTo(target);
+    if (dist < .03) return;
+    await this.tween(seconds, k => {
+      a.group.position.lerpVectors(from, target, k);
+      a.speed = k < .95 ? dist / seconds : 0;
+      if (faceTarget) this.faceTo(a, faceTarget);
+    });
+    a.speed = 0;
+  }
+
+  // Two people step to `gap` metres apart, face to face. Returns their unit facing direction (a -> b).
+  async closeIn(a, b, gap) {
+    const pa = a.group.position, pb = b.group.position;
+    const mid = pa.clone().add(pb).multiplyScalar(.5);
+    const dir = pb.clone().sub(pa); dir.y = 0; dir.normalize();
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await Promise.all([
+      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2), b.name),
+      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2), a.name),
+    ]);
+    this.faceTo(a, b.name); this.faceTo(b, a.name);
+    await this.wait(.25);
+    return dir;
+  }
+
+  // Handshake: right hands meet between them, palms together, and pump a few times.
+  async do_handshake(s) {
+    const a = this.actors[s.a], b = this.actors[s.b];
+    await this.closeIn(a, b, s.gap ?? .78);
+    const V = THREE.Vector3;
+    let t0 = this.time;
+    const meet = () => {
+      const m = a.shoulderWorld('R').add(b.shoulderWorld('R')).multiplyScalar(.5);
+      m.y -= .42 + Math.sin((this.time - t0) * 13) * .03 * (this.time - t0 > .6 && this.time - t0 < 1.9 ? 1 : 0);
+      return m;
+    };
+    const leftOf = p => new V(1, 0, 0).applyQuaternion(p.group.quaternion);
+    // anchors sit 4.6 cm off each palm: offset so the palms end up ~2 cm apart
+    a.setIK('R', () => meet().addScaledVector(leftOf(a), .036), [-.4, -1, -.2]);
+    b.setIK('R', () => meet().addScaledVector(leftOf(b), .036), [-.4, -1, -.2]);
+    for (const p of [a, b]) { p.handPose.R = 'shake'; if (p.palm) p.palm.R = () => leftOf(p).add(new V(0, .15, 0)); }
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await this.wait(.55);
+    t0 = this.time;
+    this.audio.pat?.();
+    await this.wait(s.seconds ?? 2.0);
+    a.release('R'); b.release('R');
+    await this.wait(.35);
+  }
+
+  // Hug: step in close, arms around each other's back (right arms high, left arms low so they don't clash),
+  // heads to the side, a couple of pats on the back, then step back.
+  async do_hug(s) {
+    const a = this.actors[s.a], b = this.actors[s.b];
+    const pa0 = a.group.position.clone(), pb0 = b.group.position.clone();
+    await this.closeIn(a, b, s.gap ?? .32);
+    const V = THREE.Vector3;
+    const t0 = this.time;
+    const around = (me, other, side) => () => {
+      const high = side === 'R';
+      const pat = high ? 0 : Math.max(0, Math.sin((this.time - t0) * 9)) * .04 * (this.time - t0 > 1 ? 1 : 0);
+      // side R reaches round the other's left; L round their right
+      return other.group.localToWorld(new V(high ? .07 : -.09, other.H * (high ? .76 : .62), .0 + pat));
+    };
+    const fwdOf = p => new V(0, 0, 1).applyQuaternion(p.group.quaternion);
+    for (const [me, other] of [[a, b], [b, a]]) {
+      me.setIK('R', around(me, other, 'R'), [-1, -.6, -.3]);
+      me.setIK('L', around(me, other, 'L'), [1, -.6, -.3]);
+      me.handPose.R = me.handPose.L = 'open';
+      if (me.palm) me.palm.R = me.palm.L = () => fwdOf(other);
+      // head to the side, over the other's shoulder
+      me.look = () => other.group.localToWorld(new V(.35, other.H * .86, -.4));
+    }
+    await this.wait(s.seconds ?? 2.2);
+    for (const p of [a, b]) { p.release('R'); p.release('L'); }
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await this.wait(.2);
+    // step back to a talking distance
+    const dir = b.group.position.clone().sub(a.group.position).setY(0).normalize();
+    const mid = a.group.position.clone().add(b.group.position).multiplyScalar(.5);
+    const gap = s.after ?? Math.min(1.1, pa0.distanceTo(pb0));
+    await Promise.all([
+      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2), b.name, .8),
+      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2), a.name, .8),
+    ]);
   }
 
   async do_gesture(s) {

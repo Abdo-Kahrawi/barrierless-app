@@ -19,6 +19,7 @@
     {"do": "camera", "look": [3.6, 1.55, 22.2], "duration": 0.6},
     {"do": "say", "who": "tom", "text": "Hi, Anna!", "face": "anna", "gesture": "wave", "label": {"target": "tom", "word": "hi"}},
     {"do": "say", "who": "anna", "text": "Hello, Tom! How are you?", "face": "tom", "gesture": "wave", "label": {"target": "anna", "word": "hello"}},
+    {"do": "handshake", "a": "tom", "b": "anna"},
     {"do": "say", "who": "tom", "text": "I'm good, thanks. And you?", "gesture": "nod"},
     {"do": "say", "who": "anna", "text": "I'm great, thanks!", "gesture": "thumbsUp"},
     {"do": "say", "who": "tom", "text": "Good! See you later!", "gesture": "wave"},

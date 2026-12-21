@@ -41,6 +41,7 @@
     {"do": "camera", "look": [3.65, 1.6, 23.0], "duration": 0.8},
     {"do": "say", "who": "hugo", "text": "Bonjour, Camille !", "face": "camille", "gesture": "wave", "label": {"target": "hugo", "word": "bonjour", "seconds": 2.6}},
     {"do": "say", "who": "camille", "text": "Salut, Hugo ! Ça va ?", "face": "hugo", "gesture": "wave", "label": {"target": "camille", "word": "ça va ?", "seconds": 2.6}},
+    {"do": "hug", "a": "hugo", "b": "camille", "after": 0.95},
     {"do": "say", "who": "hugo", "text": "Ça va bien, merci. Et toi ?", "gesture": "nod", "label": {"target": "hugo", "word": "ça va bien", "seconds": 2.6}},
     {"do": "say", "who": "camille", "text": "Très bien ! Bonne journée !", "gesture": "thumbsUp"},
     {"do": "say", "who": "hugo", "text": "Merci, à bientôt !", "gesture": "wave"},

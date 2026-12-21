@@ -126,10 +126,12 @@ export class Rigged extends Actor {
   setIK(side, fn, pole) { this.ik[side] = fn ? { fn, pole: pole ? new THREE.Vector3(...pole) : null } : null; }
   holdPose(side = 'R') {
     const s = side === 'R' ? -1 : 1, H = this.H;
-    this.setIK(side, () => this.group.localToWorld(new THREE.Vector3(s * .17, .56 * H, .3)), [s * -.3, -1, -.2]);
+    this.setIK(side, () => this.group.localToWorld(new THREE.Vector3(s * .15, .62 * H, .3)), [s * -.3, -1, -.2]);
     this.handPose[side] = 'grip';
+    // palm up and turned in toward the body, as when carrying an apple
+    if (this.palm) this.palm[side] = () => new THREE.Vector3(-s * .55, 1, .1).applyQuaternion(this.group.quaternion);
   }
-  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; }
+  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; if (this.palm) this.palm[side] = null; }
 
   gesture(name, seconds = 1.6) {
     return new Promise(resolve => this.gestures.push({ name, t: 0, d: seconds, resolve }));
@@ -159,7 +161,15 @@ export class Rigged extends Actor {
       if (g.t >= g.d) { this.gestures.splice(i, 1); g.resolve(); continue; }
       G = g;
     }
-    const pose = G ? this.gesturePose(G, time) : null;
+    let pose = G ? this.gesturePose(G, time) : null;
+    // the right hand is busy holding something: gesture with the left one instead
+    if (pose?.arms?.R && !pose.arms.L && this.holding) {
+      const m = pose.arms.R;
+      pose = { ...pose, arms: { L: { at: [-m.at[0], m.at[1], m.at[2]], pole: m.pole && new THREE.Vector3(-m.pole.x, m.pole.y, m.pole.z) } } };
+    }
+    if (pose?.arms?.R && pose.arms.L && this.holding) pose = { ...pose, arms: { L: pose.arms.L } };
+    this.gestureHand = pose?.arms ? Object.keys(pose.arms) : [];
+    this.gestureName = G?.name || null;
 
     // head look (plus gesture head motion)
     this.updateLook(dt, pose);
