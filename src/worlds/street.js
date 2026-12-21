@@ -17,7 +17,8 @@ function rng(seed) {
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...extra });
 const ROAD_Y = -.15;
 const HOUSE = { z0: -1, z1: 7, doorZ: 3, front: 5 };
-let PARIS = false;   // set by buildStreet: Haussmann Paris instead of a generic city
+let PARIS = false;   // set by buildStreet: European old-town street (Paris or Madrid) instead of a generic city
+let SPAIN = false;   // Madrid variant: warm stucco, terracotta roofs, Spanish signs
 
 function canvasTex(w, h, draw, repeat = [1, 1]) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -60,7 +61,7 @@ function facadeTex(w, h, opts, r) {
       ctx.strokeStyle = 'rgba(0,0,0,.08)';
       for (let y = 0; y < H; y += 6) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     }
-    if (opts.paris) {
+    if (opts.paris && !SPAIN) {
       // limestone blocks
       ctx.strokeStyle = 'rgba(120,105,80,.18)'; ctx.lineWidth = 1;
       for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
@@ -187,6 +188,19 @@ function parisTop(scene, { fx, dir, z0, z1, h, w }, r) {
       new THREE.MeshStandardMaterial({ map: bars, transparent: true, alphaTest: .4, side: THREE.DoubleSide, roughness: .5 }));
     grille.rotation.y = Math.PI / 2; grille.position.set(fx + dir * .68, y + .5, zc); scene.add(grille);
   }
+  if (SPAIN) {   // low terracotta tile roof with deep eaves
+    const tiles = canvasTex(64, 64, (ctx, W, Hh) => {
+      ctx.fillStyle = '#b5562f'; ctx.fillRect(0, 0, W, Hh);
+      for (let x = 0; x < W; x += 8) { ctx.fillStyle = x % 16 ? 'rgba(0,0,0,.18)' : 'rgba(255,220,180,.12)'; ctx.fillRect(x, 0, 4, Hh); }
+      for (let y = 0; y < Hh; y += 16) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(0, y, W, 2); }
+    }, [w / 2, 3]);
+    const roofM = new THREE.MeshStandardMaterial({ map: tiles, roughness: .85 });
+    const slopeR = new THREE.Mesh(new THREE.BoxGeometry(5.4, .12, w + .4), roofM);
+    slopeR.position.set(fx - dir * 2.3, h + .85, zc); slopeR.rotation.z = dir * .33; slopeR.castShadow = true; scene.add(slopeR);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(.5, .18, w + .3), std('#efe7d6'));
+    eave.position.set(fx + dir * .12, h - .05, zc); scene.add(eave);
+    return;
+  }
   // mansard: a steep zinc slope set back from the facade, with dormer windows
   const mh = 2.6, slope = 1.25;
   const roof = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.9, w), zinc());
@@ -216,7 +230,7 @@ function parisTop(scene, { fx, dir, z0, z1, h, w }, r) {
 // Paris street furniture
 function parisLamp(scene, x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z);
-  const green = std('#1f3027', { metalness: .5, roughness: .45 });
+  const green = std(SPAIN ? '#151515' : '#1f3027', { metalness: .5, roughness: .45 });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.16, .22, .6, 12), green); base.position.y = .3; g.add(base);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .08, 3.6, 10), green); pole.position.y = 2.2; g.add(pole);
   const lantern = new THREE.Mesh(new THREE.CylinderGeometry(.22, .14, .5, 6), std('#fff4d6', { emissive: '#ffe0a0', emissiveIntensity: .9, transparent: true, opacity: .9 }));
@@ -276,14 +290,20 @@ function cafeTerrace(scene, z0, z1, r) {
   }
 }
 function streetPlaque(scene, x, z, text) {
-  const t = canvasTex(256, 96, (ctx, W, H) => {
+  const t = SPAIN ? canvasTex(256, 128, (ctx, W, H) => {   // painted ceramic tile, Madrid style
+    ctx.fillStyle = '#f6f0e1'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#1f4f8f'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeStyle = '#d4a017'; ctx.lineWidth = 3; ctx.strokeRect(14, 14, W - 28, H - 28);
+    ctx.fillStyle = '#1f4f8f'; ctx.textAlign = 'center'; ctx.font = 'italic 16px Georgia'; ctx.fillText('Calle de', W / 2, 46);
+    ctx.font = 'bold 26px Georgia'; ctx.fillText(text, W / 2, 84);
+  }) : canvasTex(256, 96, (ctx, W, H) => {
     ctx.fillStyle = '#1d4f91'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#2f8f5b'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, W - 16, H - 16);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(14, 14, W - 28, H - 28);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '14px Arial'; ctx.fillText('6e Arr.', W / 2, 32);
     ctx.font = 'bold 26px Arial'; ctx.fillText(text, W / 2, 66);
   });
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(.9, .34), new THREE.MeshStandardMaterial({ map: t, roughness: .3 }));
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(.9, SPAIN ? .45 : .34), new THREE.MeshStandardMaterial({ map: t, roughness: .3 }));
   p.rotation.y = -Math.PI / 2; p.position.set(x - .02, 3.3, z); scene.add(p);
 }
 
@@ -354,7 +374,8 @@ function house(scene) {
   const r = rng(77);
   const { z0, z1, doorZ, front } = HOUSE;
   const H = 9.5, doorW = 1.05, doorH = 2.25, depth = .35;
-  const bt = PARIS ? canvasTex(256, 256, (ctx, W, Hh) => {
+  const bt = SPAIN ? canvasTex(256, 256, (ctx, W, Hh) => noiseFill(ctx, W, Hh, '#dcae6a', .07, r))
+  : PARIS ? canvasTex(256, 256, (ctx, W, Hh) => {
     noiseFill(ctx, W, Hh, '#e4d9c2', .05, r);
     ctx.strokeStyle = 'rgba(120,105,80,.22)';
     for (let y = 0; y < Hh; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); for (let x = (y / 32 % 2) * 64; x < W; x += 128) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke(); } }
@@ -374,7 +395,7 @@ function house(scene) {
   box(front, front + depth, 0, H, dz1 + .2, z1, brick(z1 - dz1 - .2, H));
   box(front, front + depth, doorH + .35, H, dz0 - .2, dz1 + .2, brick(1.5, H - doorH));
   // the rest of the house, leaving a hallway (z 1.6..4.4, x up to 9) behind the door
-  const back = std(PARIS ? '#d9ceb6' : '#8a4a38');
+  const back = std(SPAIN ? '#d3a462' : PARIS ? '#d9ceb6' : '#8a4a38');
   box(front + depth, 15, 0, H, z0, 1.6, back);
   box(front + depth, 15, 0, H, 4.4, z1, back);
   box(9, 15, 0, H, 1.6, 4.4, back);
@@ -401,11 +422,11 @@ function house(scene) {
   const transom = new THREE.Mesh(new THREE.BoxGeometry(.04, .22, doorW), new THREE.MeshPhysicalMaterial({ color: '#ffe3a8', emissive: '#ffcf8a', emissiveIntensity: .6, roughness: .1 }));
   transom.position.set(front + .2, doorH + .24, doorZ); scene.add(transom);
   const hinge = new THREE.Group(); hinge.position.set(front + depth - .05, 0, dz0); scene.add(hinge);
-  const doorM = std(PARIS ? '#1e3a5f' : '#1f4d3a', { roughness: .45 });
+  const doorM = std(SPAIN ? '#5a3a1e' : PARIS ? '#1e3a5f' : '#1f4d3a', { roughness: .45 });
   const door = new THREE.Mesh(new THREE.BoxGeometry(.06, doorH, doorW), doorM);
   door.position.set(0, doorH / 2, doorW / 2); door.castShadow = true; hinge.add(door);
   for (const [y, hgt] of [[.55, .7], [1.5, .9]]) for (const zz of [.27, .78]) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(.02, hgt, .36), std(PARIS ? '#24456e' : '#24583f', { roughness: .45 }));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.02, hgt, .36), std(SPAIN ? '#6b4626' : PARIS ? '#24456e' : '#24583f', { roughness: .45 }));
     panel.position.set(-.035, y, zz); hinge.add(panel);
   }
   const knob = new THREE.Mesh(new THREE.SphereGeometry(.035, 12, 10), std('#c9a54a', { metalness: .9, roughness: .25 }));
@@ -414,8 +435,9 @@ function house(scene) {
   knocker.rotation.y = Math.PI / 2; knocker.position.set(-.05, 1.5, doorW / 2); hinge.add(knocker);
   // number plate, wall lamps, plant pots, doormat, windows with flower boxes
   const plate = canvasTex(128, 64, (ctx, w, h) => {
-    ctx.fillStyle = PARIS ? '#1d4f91' : '#1f4d3a'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = PARIS ? '#ffffff' : '#f1e6c8';
-    if (PARIS) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, w - 10, h - 10); }
+    ctx.fillStyle = SPAIN ? '#f6f0e1' : PARIS ? '#1d4f91' : '#1f4d3a'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = SPAIN ? '#1f4f8f' : PARIS ? '#ffffff' : '#f1e6c8';
+    if (SPAIN) { ctx.strokeStyle = '#1f4f8f'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, w - 8, h - 8); }
+    else if (PARIS) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, w - 10, h - 10); }
     ctx.font = 'bold 44px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('12', w / 2, h / 2 + 2);
   });
   const num = new THREE.Mesh(new THREE.PlaneGeometry(.36, .18), new THREE.MeshStandardMaterial({ map: plate }));
@@ -452,8 +474,9 @@ function house(scene) {
 }
 
 export function buildStreet(scene, { style } = {}) {
-  PARIS = style === 'paris';
-  const fogColor = new THREE.Color(PARIS ? '#d9dde0' : '#cdd9e0');
+  PARIS = style === 'paris' || style === 'madrid';
+  SPAIN = style === 'madrid';
+  const fogColor = new THREE.Color(SPAIN ? '#e4dccd' : PARIS ? '#d9dde0' : '#cdd9e0');
   scene.fog = new THREE.Fog(fogColor, 35, 120);
   scene.background = fogColor;
   const sunDir = new THREE.Vector3(-14, 18, 10);
@@ -507,9 +530,15 @@ export function buildStreet(scene, { style } = {}) {
     { sign: 'Fleuriste', awning: '#7a2e3a', shopColor: '#3d3d2b' }, { sign: 'Tabac — Presse', awning: '#9b1c1c', shopColor: '#3a1414' },
     { sign: 'Bistrot', awning: '#8a1c1c', shopColor: '#3b1d14' }, { sign: 'Épicerie', awning: '#2f5d3a', shopColor: '#24402b' },
   ];
-  if (PARIS) shops.splice(0, shops.length, ...parisShops);
-  const walls = PARIS ? ['#e8dec8', '#e2d6bd', '#ebe3d1', '#ddd0b5', '#e6dbc3'] : ['#d9c7a7', '#c99c7a', '#b9c3c9', '#e2d6c1', '#a56a52', '#c7b08a', '#9fa8a3', '#d4b59a'];
-  const trims = PARIS ? ['#f2ecdd', '#efe7d4'] : ['#f3eee3', '#e8dcc4', '#5b5148', '#f1e7d0'];
+  const spanishShops = [
+    { sign: 'Panadería', awning: '#8a3b1c', shopColor: '#5a2a14' }, { sign: 'Farmacia', awning: null, shopColor: '#1f5d3a' },
+    { sign: 'Frutería', awning: '#2f6b2f', shopColor: '#2b4a22' }, { sign: 'Librería', awning: '#1d3557', shopColor: '#1d3557' },
+    { sign: 'Floristería', awning: '#a33a5a', shopColor: '#4a2a35' }, { sign: 'Estanco', awning: '#7a1c1c', shopColor: '#3a1414' },
+    { sign: 'Bar de Tapas', awning: '#b0352a', shopColor: '#4a1a14' }, { sign: 'Ultramarinos', awning: '#2f5d3a', shopColor: '#24402b' },
+  ];
+  if (PARIS) shops.splice(0, shops.length, ...(SPAIN ? spanishShops : parisShops));
+  const walls = SPAIN ? ['#e3b673', '#d98c5f', '#eed79a', '#e6a98f', '#efe6d3', '#d7a15c'] : PARIS ? ['#e8dec8', '#e2d6bd', '#ebe3d1', '#ddd0b5', '#e6dbc3'] : ['#d9c7a7', '#c99c7a', '#b9c3c9', '#e2d6c1', '#a56a52', '#c7b08a', '#9fa8a3', '#d4b59a'];
+  const trims = SPAIN ? ['#f4efe4', '#fbf6ea'] : PARIS ? ['#f2ecdd', '#efe7d4'] : ['#f3eee3', '#e8dcc4', '#5b5148', '#f1e7d0'];
   let k = 0;
   for (const side of ['right', 'left']) {
     for (let z = -70; z < 100;) {
@@ -517,18 +546,18 @@ export function buildStreet(scene, { style } = {}) {
       if (side === 'right' && z + w > HOUSE.z0 && z < HOUSE.z1) { z = HOUSE.z1; continue; }
       const z1 = side === 'right' && z < HOUSE.z0 && z + w > HOUSE.z0 ? HOUSE.z0 : z + w;
       let shop = shops[k % shops.length];
-      if (PARIS && side === 'right' && z <= 31 && z1 > 31) shop = { sign: 'Café des Amis', awning: '#8a1c1c', shopColor: '#3b1d14' };
+      if (PARIS && side === 'right' && z <= 31 && z1 > 31) shop = SPAIN ? { sign: 'Café Bar La Plaza', awning: '#2f5d3a', shopColor: '#24402b' } : { sign: 'Café des Amis', awning: '#8a1c1c', shopColor: '#3b1d14' };
       const opts = PARIS
         ? { wall: walls[k % walls.length], trim: trims[k % trims.length], brick: false, paris: true, signBg: shop.shopColor, signFg: '#e8c66a', ...shop }
         : { wall: walls[k % walls.length], trim: trims[k % trims.length], brick: r() < .5, signBg: '#1d1d1d', signFg: '#f3e6c4', ...shop, awning: r() < .7 ? shop.awning : null };
-      const h = PARIS ? 3.6 + 5 * 3 + .4 : 9 + Math.floor(r() * 4) * 3;
+      const h = SPAIN ? 3.6 + (3 + Math.floor(r() * 2)) * 3 + .4 : PARIS ? 3.6 + 5 * 3 + .4 : 9 + Math.floor(r() * 4) * 3;
       if (side === 'right') building(scene, { x0: 5, x1: 15, z0: z, z1, h, side }, r, opts);
       else building(scene, { x0: -18, x1: -8, z0: z, z1, h, side }, r, opts);
       z = z1; k++;
     }
   }
   // close the vista at both ends
-  building(scene, { x0: -18, x1: 15, z0: -82, z1: -72, h: 18, side: 'left' }, r, { wall: '#c9b9a0', trim: '#efe6d4', sign: PARIS ? 'Hôtel du Parc' : 'HOTEL', signBg: '#1d1d1d', signFg: '#f3e6c4', shopColor: '#3a3a3a', paris: PARIS });
+  building(scene, { x0: -18, x1: 15, z0: -82, z1: -72, h: 18, side: 'left' }, r, { wall: '#c9b9a0', trim: '#efe6d4', sign: SPAIN ? 'Hotel Sol' : PARIS ? 'Hôtel du Parc' : 'HOTEL', signBg: '#1d1d1d', signFg: '#f3e6c4', shopColor: '#3a3a3a', paris: PARIS });
 
   // street furniture
   const obstacles = [];
@@ -550,8 +579,8 @@ export function buildStreet(scene, { style } = {}) {
   if (PARIS) {
     cafeTerrace(scene, 28.5, 34.5, r);
     obstacles.push({ x: 4.4, z: 30, r: .5 }, { x: 4.4, z: 33, r: .5 });
-    morrisColumn(scene, -6.4, 24, r);
-    streetPlaque(scene, 5, 44, 'RUE DES LILAS');
+    if (!SPAIN) morrisColumn(scene, -6.4, 24, r);
+    streetPlaque(scene, 5, 44, SPAIN ? 'LAS FLORES' : 'RUE DES LILAS');
     for (let z = -40; z < 80; z += 1.6) if (Math.abs(z - 14) > 2.5 && r() < .55) bollard(scene, -5.25, z);
   } else {
     const hydrant = new THREE.Mesh(new THREE.CapsuleGeometry(.12, .4, 6, 10), std('#b0262b', { roughness: .5 })); hydrant.position.set(2.45, .35, 19); hydrant.castShadow = true; scene.add(hydrant);

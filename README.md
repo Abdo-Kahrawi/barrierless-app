@@ -2,17 +2,23 @@
 
 Learn words the way children do, by watching them happen. There are no translations.
 
-There are three scenes. Each one lets you watch first, then brings you into the conversation.
+Lessons are grouped by language, then level, then situation (`scenes/catalog.json`). Each one
+lets you watch first, then brings you into the conversation.
 
-- **bonjour** (Paris, in French): you walk down a Paris street. A waiter says *bonjour* as you pass,
+- **Español: Greetings at the door** (Madrid): a café customer and a waiter (*¡Buenos días! ¿Qué tal?
+  Muy bien, gracias.*), then three friends meeting (*¡Hola! ¿Qué tal? Bien, gracias. ¿Y tú?
+  Me llamo Marta. ¡Encantada! ¡Hasta luego! ¡Adiós!*). Then Carmen, the host mother, greets you at
+  the door, asks how you are and your name, and says it back to you.
+
+- **Français: Greetings at the door** (Paris): you walk down a Paris street. A waiter says *bonjour* as you pass,
   and Hugo and Camille greet each other (*Bonjour ! Salut ! Ça va ? Ça va bien, merci. Et toi ?*).
   Then you knock at number 12, where your host family lives. The father, Laurent, opens the door and
   you have a real conversation with him: he is an AI character (Claude) who only speaks French, keeps
   it simple, and never corrects you openly. If you say *"je suis bon"*, he answers
   *"Ah, tu vas bien ? Super !"*, modelling the right words the way a person would.
-- **apple** (a forest): Mia offers Leo an apple ("Yes, please!" with a nod) and Sam ("No, thank you."
+- **English: Sharing apples** (a forest): Mia offers Leo an apple ("Yes, please!" with a nod) and Sam ("No, thank you."
   with a raised palm) before she turns to you: *"Would you like an apple?"*
-- **hello** (a city street): you pass Tom and Anna greeting each other, then the father at number 12
+- **English: Greetings at the door** (a city street): you pass Tom and Anna greeting each other, then the father at number 12
   greets you and you answer.
 
 You answer out loud, and at the end you can play back your own voice.

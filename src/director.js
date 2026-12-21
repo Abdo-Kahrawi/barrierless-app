@@ -194,8 +194,17 @@ export class Director {
     this.camWalking = false;
   }
 
+  // The learner's name, guessed from their last answer ("me llamo Abdo", "je m'appelle Abdo", "I'm Abdo", or just "Abdo").
+  heardName() {
+    const t = (this.lastHeard?.text || '').trim().replace(/[.!?¡¿,]/g, '');
+    const m = t.match(/(?:me llamo|mi nombre es|je m'appelle|je m’appelle|my name is|i'm|i am|call me|soy|c'est|moi c'est)\s+(.+)$/i);
+    const name = (m ? m[1] : t.split(/\s+/).slice(-1)[0] || '').split(/\s+/).slice(0, 2).join(' ');
+    return name ? name[0].toUpperCase() + name.slice(1) : '';
+  }
+
   async do_say(s) {
     const a = this.actors[s.who];
+    if (s.text.includes('{name}')) s = { ...s, text: s.text.replace(/\{name\}/g, this.heardName()).replace(/,\s*([!?])/g, '$1') };
     if (s.face) this.faceTo(a, s.face);
     if (s.point) this.point(a, s.point);
     this.setLooks(a, s);
@@ -361,6 +370,7 @@ export class Director {
       await this.do_say({ who: s.who, text: i === 0 ? s.text : (s.retryText || s.text), face: 'you',
         label: i === 0 ? s.label : null, gesture: i === 0 ? s.gesture : s.retryGesture, after: .1 });
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
+      this.lastHeard = heard;
       const branch = this.match(heard, s.branches);
       this.ui.heard(heard.text, !!branch);
       if (branch) { await this.wait(.6); return this.run(branch.steps); }
@@ -389,6 +399,7 @@ export class Director {
     const max = s.maxTurns || 8;
     for (let turn = 1; turn <= max; turn++) {
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8, label: turn === 1 ? s.record : null });
+      this.lastHeard = heard;
       this.ui.heard(heard.text, true);
       a.look = () => this.pos('you');
       this.ui.bubble(a, '…');

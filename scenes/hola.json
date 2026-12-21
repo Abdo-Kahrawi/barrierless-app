@@ -1,0 +1,132 @@
+{
+  "word": "hola",
+  "world": "madrid",
+  "lang": "es-ES",
+  "languageName": "Spanish (Spain)",
+  "level": "complete beginner who has never studied Spanish and has only just heard a few greetings on the street",
+  "camera": {"at": [3.3, 1.65, 50], "look": [4.4, 1.6, 36]},
+  "actors": {
+    "javier": {"type": "human", "build": "m", "at": [4.75, 0, 34.9], "yaw": 180, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Rocko", "Reed"], "pitch": 0.9, "rate": 0.9}},
+    "manuel": {"type": "human", "build": "m", "at": [4.2, 0, 26], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#b8b2a8", "beard": true, "top": "#6b5a3a", "pants": "#4a4a50", "shoes": "#2a1f18", "voice": {"names": ["Grandpa", "Reed"], "pitch": 0.85, "rate": 0.85}},
+    "lucia": {"type": "human", "build": "f", "at": [4.3, 0, 22.6], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#2a1a12", "top": "#2f7a6b", "pants": "#2b2f3a", "shoes": "#d9d4c8", "voice": {"names": ["Flo", "Shelley"], "pitch": 1.1, "rate": 0.85}},
+    "pablo": {"type": "human", "build": "m", "at": [3.0, 0, 9], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#3b2a1e", "top": "#c8702a", "pants": "#2f3b55", "shoes": "#5a3a22", "voice": {"names": ["Eddy", "Reed"], "pitch": 1.0, "rate": 0.85}},
+    "marta": {"type": "human", "build": "f", "at": [3.6, 0, 8], "yaw": 0, "skin": "dark", "hairStyle": "Hair_Buns", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#3a2f4a", "shoes": "#1d1d1d", "sleeves": "short", "voice": {"names": ["Sandy", "Shelley"], "pitch": 1.15, "rate": 0.85}},
+    "carmen": {"type": "human", "build": "f", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#4a2a1a", "top": "#7a2e3a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.85}},
+    "paseante": {"type": "human", "build": "m", "at": [-6.4, 0, 40], "skin": "dark", "hairStyle": "Hair_SimpleParted", "hairColor": "#141010", "top": "#3f6e4a", "pants": "#c8b48c", "shoes": "#ffffff", "loop": [[-6.4, -10], [-6.4, 45]], "speed": 1.2},
+    "paseante2": {"type": "human", "build": "f", "at": [-6.0, 0, -5], "skin": "light", "hairStyle": "Hair_Buns", "hairColor": "#8a6a3a", "top": "#a33a5a", "pants": "#2a2a2a", "shoes": "#8a1c1c", "loop": [[-6.0, 48], [-6.0, -12]], "speed": 1.1}
+  },
+  "agents": {
+    "carmen": {
+      "name": "Carmen",
+      "persona": "You are the mother of a host family in Madrid: in your fifties, warm, chatty but patient, and you speak slowly and clearly to your new guest.",
+      "situation": "You live at number 12, Calle de las Flores, in Madrid. Your family is hosting a young foreign student who arrives today; you have never met and you don't know their name yet. They have just knocked; you opened the door and said hello. Use \"tú\". Use Spain Spanish.",
+      "start": "The learner has knocked on your door and you have just opened it.",
+      "goals": [
+        {"id": "greet", "text": "The learner greets you (hola, buenos días, buenas tardes...)."},
+        {"id": "how_are_you", "text": "You ask ¿Qué tal? and they answer how they are (bien, muy bien...)."},
+        {"id": "names", "text": "You say your name (Me llamo Carmen) and ask theirs (¿Cómo te llamas?); they tell you their name."}
+      ],
+      "wrapUp": "say \"¡Encantada, <their name>!\" and invite them inside (\"¡Pasa, pasa!\") with the welcome or beckon gesture.",
+      "maxTurns": 8
+    }
+  },
+  "steps": [
+    {"do": "parallel", "steps": [
+      {"do": "camera", "to": [3.25, 1.65, 39.5], "look": [4.5, 1.55, 34.5], "duration": 9},
+      {"do": "walk", "who": "manuel", "to": [4.15, 0, 33.7], "speed": 1.0, "face": "javier"},
+      {"do": "look", "who": "javier", "target": "manuel", "seconds": 0.1}
+    ]},
+    {"do": "say", "who": "manuel", "text": "¡Buenos días!", "face": "javier", "gesture": "wave", "label": {"target": "manuel", "word": "buenos días", "seconds": 2.6}},
+    {"do": "say", "who": "javier", "text": "¡Buenos días, Manuel! ¿Qué tal?", "face": "manuel", "gesture": "wave", "label": {"target": "javier", "word": "¿qué tal?", "seconds": 2.6}},
+    {"do": "say", "who": "manuel", "text": "Muy bien, gracias.", "gesture": "nod", "label": {"target": "manuel", "word": "muy bien", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
+      {"do": "walk", "who": "pablo", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "lucia"},
+      {"do": "walk", "who": "marta", "to": [3.45, 0, 21.8], "speed": 1.2, "face": "lucia"},
+      {"do": "look", "who": "lucia", "target": "pablo", "seconds": 0.1}
+    ]},
+    {"do": "say", "who": "pablo", "text": "¡Hola, Lucía!", "face": "lucia", "gesture": "wave", "label": {"target": "pablo", "word": "hola", "seconds": 2.6}},
+    {"do": "say", "who": "lucia", "text": "¡Hola, Pablo! ¿Qué tal?", "face": "pablo", "gesture": "wave", "label": {"target": "lucia", "word": "¿qué tal?", "seconds": 2.6}},
+    {"do": "say", "who": "pablo", "text": "Bien, gracias. ¿Y tú?", "gesture": "nod", "label": {"target": "pablo", "word": "bien, gracias", "seconds": 2.6}},
+    {"do": "say", "who": "lucia", "text": "Muy bien.", "gesture": "thumbsUp"},
+    {"do": "say", "who": "lucia", "text": "Hola. Me llamo Lucía.", "face": "marta", "gesture": "pointSelf", "label": {"target": "lucia", "word": "me llamo", "seconds": 2.6}},
+    {"do": "say", "who": "marta", "text": "Hola, Lucía. Me llamo Marta. ¡Encantada!", "face": "lucia", "gesture": "pointSelf", "label": {"target": "marta", "word": "me llamo", "seconds": 2.6}},
+    {"do": "say", "who": "lucia", "text": "¡Encantada, Marta!", "gesture": "nod", "label": {"target": "lucia", "word": "encantada", "seconds": 2.6}},
+    {"do": "say", "who": "pablo", "text": "Bueno… ¡hasta luego!", "gesture": "wave", "label": {"target": "pablo", "word": "hasta luego", "seconds": 2.6}},
+    {"do": "say", "who": "lucia", "text": "¡Adiós! ¡Hasta luego!", "gesture": "wave", "label": {"target": "lucia", "word": "adiós", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "walk", "who": "lucia", "to": [3.9, 0, -40], "speed": 1.25},
+      {"do": "walk", "who": "pablo", "to": [3.6, 0, 62], "speed": 1.25, "delay": 0.3},
+      {"do": "walk", "who": "marta", "to": [4.1, 0, 62], "speed": 1.25, "delay": 0.5},
+      {"do": "sequence", "steps": [
+        {"do": "camera", "look": "lucia", "duration": 2.2},
+        {"do": "camera", "look": [4.4, 2.2, 3.0], "duration": 1.2},
+        {"do": "camera", "to": [3.3, 1.65, 6.2], "look": "door", "duration": 15}
+      ]}
+    ]},
+    {"do": "camera", "to": [3.55, 1.65, 3.0], "look": "door", "duration": 2},
+    {"do": "knock"},
+    {"do": "wait", "seconds": 0.8},
+    {"do": "parallel", "steps": [
+      {"do": "door", "open": true, "seconds": 1.4},
+      {"do": "walk", "who": "carmen", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},
+      {"do": "camera", "look": "carmen", "duration": 2}
+    ]},
+    {"do": "converse", "who": "carmen", "opening": "¡Hola! ¡Hola!", "openingGesture": "wave", "record": "you at the door",
+     "offline": {
+       "branches": {
+         "greet": {"match": ["hola", "buenos días", "buenos dias", "buenas", "buenas tardes", "hello", "hi", "bonjour"], "steps": [
+           {"do": "ask", "who": "carmen", "text": "¿Qué tal?", "retryText": "¿Qué tal? ¿Bien?", "retries": 1, "record": "you saying how you are",
+            "branches": {
+              "well": {"match": ["bien", "muy bien", "genial", "fenomenal", "gracias", "estoy bien"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¡Muy bien! Yo también, gracias.", "face": "you", "gesture": "nod"}
+              ]},
+              "almost": {"match": ["bueno", "buena", "good", "fine", "ok", "okay", "great"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¿Bien? ¡Qué bien! Yo también, gracias.", "face": "you", "gesture": "thumbsUp"}
+              ]},
+              "other": {"match": [], "steps": [
+                {"do": "say", "who": "carmen", "text": "¿Bien? ¿Sí? ¡Muy bien!", "face": "you", "gesture": "thumbsUp"}
+              ]}
+            },
+            "fallback": "other"},
+           {"do": "ask", "who": "carmen", "text": "Yo me llamo Carmen. ¿Y tú? ¿Cómo te llamas?", "gesture": "pointSelf", "retryText": "Me llamo Carmen. ¿Y tú?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+            "branches": {
+              "spanish": {"match": ["me llamo", "soy", "llamo", "mi nombre"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¡Encantada, {name}! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]},
+              "english": {"match": ["my name", "i'm", "i am", "name", "call me", "je m'appelle"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¿Te llamas {name}? ¡Encantada, {name}! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]},
+              "justName": {"match": ["\\p{L}+"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¿{name}? ¡Encantada, {name}! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]},
+              "silent": {"match": [], "steps": [
+                {"do": "say", "who": "carmen", "text": "¡Encantada! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]}
+            },
+            "fallback": "silent"}
+         ]},
+         "none": {"match": [], "steps": [
+           {"do": "say", "who": "carmen", "text": "Hola… ¡Hola!", "face": "you", "gesture": "wave"},
+           {"do": "ask", "who": "carmen", "text": "Yo me llamo Carmen. ¿Y tú? ¿Cómo te llamas?", "gesture": "pointSelf", "retryText": "Me llamo Carmen. ¿Y tú?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+            "branches": {
+              "spanish": {"match": ["me llamo", "soy", "llamo"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¡Encantada, {name}! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]},
+              "justName": {"match": ["\\p{L}+"], "steps": [
+                {"do": "say", "who": "carmen", "text": "¿{name}? ¡Encantada, {name}! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]},
+              "silent": {"match": [], "steps": [
+                {"do": "say", "who": "carmen", "text": "¡Encantada! ¡Pasa, pasa!", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+              ]}
+            },
+            "fallback": "silent"}
+         ]}
+       },
+       "fallback": "none"
+     },
+     "then": [{"do": "gesture", "who": "carmen", "name": "beckon", "seconds": 1.6}]
+    },
+    {"do": "end", "word": "hola"}
+  ]
+}

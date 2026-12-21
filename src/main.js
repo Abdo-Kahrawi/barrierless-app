@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const autoAnswers = params.get('answers');               // test hook: ?answers=yes,apple
 // in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
 const MAX_DT = autoAnswers ? .3 : .05;
-const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }) };
+const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }), madrid: s => buildStreet(s, { style: 'madrid' }) };
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -95,12 +95,41 @@ async function start(name) {
   await current.director.run(current.def.steps);
 }
 
-document.querySelectorAll('[data-scene]').forEach(b => {
-  b.onclick = () => start(b.dataset.scene);
-  b.onmouseenter = () => loadScene(b.dataset.scene);   // preview the world behind the card
-});
+// Start card: languages -> levels -> situations (scenes/catalog.json).
+const catalog = await fetch('./scenes/catalog.json').then(r => r.json());
+function showLanguage(lang) {
+  localStorage.setItem('barrierless.lang', lang.id);
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang.id));
+  const box = document.getElementById('levels');
+  box.innerHTML = '';
+  for (const level of lang.levels) {
+    const sec = document.createElement('section'); sec.className = 'level';
+    sec.innerHTML = `<h3>${level.title}</h3><div class="situations"></div>`;
+    for (const sit of level.situations) {
+      const b = document.createElement('button');
+      b.className = 'scene-btn'; b.dataset.scene = sit.scene; b.style.setProperty('--c', lang.color);
+      b.innerHTML = `<span class="scene-word">${sit.title}</span><span class="scene-place">${sit.place}</span>`;
+      b.onclick = () => start(sit.scene);
+      b.onmouseenter = () => loadScene(sit.scene);   // preview the world behind the card
+      if (current?.name === sit.scene) b.classList.add('selected');
+      sec.querySelector('.situations').appendChild(b);
+    }
+    box.appendChild(sec);
+  }
+}
+const langBar = document.getElementById('langs');
+for (const lang of catalog.languages) {
+  const b = document.createElement('button');
+  b.className = 'lang-btn'; b.dataset.lang = lang.id; b.textContent = lang.name; b.style.setProperty('--c', lang.color);
+  b.onclick = () => showLanguage(lang);
+  langBar.appendChild(b);
+}
+const langOf = scene => catalog.languages.find(l => l.levels.some(v => v.situations.some(x => x.scene === scene)));
+const savedLang = catalog.languages.find(l => l.id === localStorage.getItem('barrierless.lang'));
+showLanguage((params.get('scene') && langOf(params.get('scene'))) || savedLang || catalog.languages[0]);
+
 document.getElementById('again-btn').onclick = () => location.reload();
 
-const first = params.get('scene') || 'apple';
+const first = params.get('scene') || document.querySelector('.scene-btn')?.dataset.scene || 'hello';
 await loadScene(first);
 if (autoAnswers) setTimeout(() => start(first), 300);

@@ -1,0 +1,20 @@
+{
+  "languages": [
+    {"id": "en", "name": "English", "color": "#c0392b", "levels": [
+      {"title": "Level 1", "situations": [
+        {"scene": "hello", "title": "Greetings at the door", "place": "A city street"},
+        {"scene": "apple", "title": "Sharing apples", "place": "A forest"}
+      ]}
+    ]},
+    {"id": "es", "name": "Español", "color": "#c8702a", "levels": [
+      {"title": "Level 1", "situations": [
+        {"scene": "hola", "title": "Greetings at the door", "place": "Madrid"}
+      ]}
+    ]},
+    {"id": "fr", "name": "Français", "color": "#1d4f91", "levels": [
+      {"title": "Level 1", "situations": [
+        {"scene": "bonjour", "title": "Greetings at the door", "place": "Paris"}
+      ]}
+    ]}
+  ]
+}
