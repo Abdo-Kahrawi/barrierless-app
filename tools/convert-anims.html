@@ -1,0 +1,32 @@
+<!doctype html><html><body><div id=end class=hidden></div>
+<!-- Dev tool: turns Rocketbox FBX animation clips into one compact JSON (rotations + root height only). -->
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+const names = new URLSearchParams(location.search).get('clips').split(',');
+const L = new FBXLoader(), out = {};
+const r = (v, p) => Math.round(v * p) / p;
+window.__prog = 0;
+for (const n of names) { window.__prog++;
+  const g = await L.loadAsync(`../assets/rocketbox_anim/${n}.fbx`);
+  const c = g.animations[0];
+  const tracks = [];
+  for (const t of c.tracks) {
+    const [bone, prop] = t.name.split('.');
+    if (/Footsteps/.test(bone)) continue;
+    if (prop === 'quaternion') {
+      // drop near-constant tracks (most facial bones)
+      let moving = false; const v = t.values;
+      for (let i = 4; i < v.length && !moving; i++) moving = Math.abs(v[i] - v[i % 4]) > 1e-3;
+      tracks.push({ n: t.name, t: Array.from(t.times, x => r(x, 1000)), v: moving ? Array.from(t.values, x => r(x, 2000)) : Array.from(t.values.slice(0, 4), x => r(x, 2000)) });
+    } else if (prop === 'position' && bone === 'Bip01') {
+      const v = Array.from(t.values);
+      for (let i = 0; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; }   // keep the up-down bob, drop drift
+      tracks.push({ n: t.name, t: Array.from(t.times, x => r(x, 1000)), v: v.map(x => r(x, 100)) });
+    }
+  }
+  out[n] = { d: r(c.duration, 1000), tracks };
+}
+window.__out = JSON.stringify(out);
+</script></body></html>

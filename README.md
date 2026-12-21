@@ -69,3 +69,12 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 
 Testing: `http://localhost:5173/?answers=yes,apple` plays the apple scene with automatic typed answers;
 `?scene=hello&answers=hello,good` and `?scene=bonjour&answers=bonjour,je suis bon` do the same for the other scenes.
+
+## People
+
+Characters are Microsoft **Rocketbox** avatars (MIT licence, `assets/rocketbox/`): everyday bodies in real
+clothes, with motion-captured idle, walking, talking, waving, nodding, head-shaking and shrugging
+(`assets/anim/rocketbox.json`, built from the library's FBX clips by `tools/convert-anims.html`).
+`src/everyday.js` loads them; head-turning, arm reaching and the other gestures are shared with the
+older characters in `src/human.js`. A scene picks a person with `"avatar": "Female_Adult_05"`;
+`tools/people.html` shows any of them side by side.

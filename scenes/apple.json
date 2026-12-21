@@ -3,9 +3,9 @@
   "world": "forest",
   "camera": {"at": [-1.7, 1.62, 3.4], "look": [3.2, 3.0, 0]},
   "actors": {
-    "mia": {"type": "person", "at": [0.3, 0, 24], "yaw": 180, "build": "f", "height": 0.96, "hairStyle": "long", "hair": "#5a3420", "skin": "#eac0a0", "eyes": "#5b4128", "top": "sweater", "shirt": "#d9644a", "pants": "#3b4f7a", "shoes": "#f2f2f2", "eleven": "21m00Tcm4TlvDq8ikWAM", "voice": {"names": ["Samantha", "Shelley", "Flo", "Female"], "pitch": 1.1}},
-    "leo": {"type": "person", "at": [-0.4, 0, 25.4], "yaw": 180, "build": "m", "hairStyle": "short", "hair": "#1d1510", "skin": "#a9724a", "eyes": "#2e1f14", "top": "tshirt", "shirt": "#3a73a8", "pants": "#c8b48c", "shoes": "#6b4630", "eleven": "pNInz6obpgDQGcFmaJgB", "voice": {"names": ["Eddy", "Fred", "Male"], "pitch": 0.95}},
-    "sam": {"type": "person", "at": [0.7, 0, 26.8], "yaw": 180, "build": "m", "height": 1.03, "hairStyle": "curly", "hair": "#2b1d14", "skin": "#e3b48f", "eyes": "#3f5a6e", "glasses": true, "top": "shirt", "shirt": "#e9e4d8", "jacket": "#5b6b4a", "pants": "#3a3a40", "shoes": "#3a2a20", "eleven": "ErXwobaYiN019PkySvjV", "voice": {"names": ["Reed", "Ralph", "Male"], "pitch": 0.85}},
+    "mia": {"avatar": "Female_Adult_08", "type": "person", "at": [0.3, 0, 24], "yaw": 180, "build": "f", "height": 0.96, "hairStyle": "long", "hair": "#5a3420", "skin": "#eac0a0", "eyes": "#5b4128", "top": "sweater", "shirt": "#d9644a", "pants": "#3b4f7a", "shoes": "#f2f2f2", "eleven": "21m00Tcm4TlvDq8ikWAM", "voice": {"names": ["Samantha", "Shelley", "Flo", "Female"], "pitch": 1.1}},
+    "leo": {"avatar": "Male_Adult_09", "type": "person", "at": [-0.4, 0, 25.4], "yaw": 180, "build": "m", "hairStyle": "short", "hair": "#1d1510", "skin": "#a9724a", "eyes": "#2e1f14", "top": "tshirt", "shirt": "#3a73a8", "pants": "#c8b48c", "shoes": "#6b4630", "eleven": "pNInz6obpgDQGcFmaJgB", "voice": {"names": ["Eddy", "Fred", "Male"], "pitch": 0.95}},
+    "sam": {"avatar": "Male_Adult_06", "type": "person", "at": [0.7, 0, 26.8], "yaw": 180, "build": "m", "height": 1.03, "hairStyle": "curly", "hair": "#2b1d14", "skin": "#e3b48f", "eyes": "#3f5a6e", "glasses": true, "top": "shirt", "shirt": "#e9e4d8", "jacket": "#5b6b4a", "pants": "#3a3a40", "shoes": "#3a2a20", "eleven": "ErXwobaYiN019PkySvjV", "voice": {"names": ["Reed", "Ralph", "Male"], "pitch": 0.85}},
     "squirrel": {"type": "squirrel", "at": [7.5, 0, -1.5], "yaw": -60}
   },
   "steps": [

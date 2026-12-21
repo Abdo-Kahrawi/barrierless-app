@@ -1,0 +1,38 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0;background:#bcc"><div id=end class=hidden></div>
+<!-- Dev viewer: every Rocketbox avatar idling side by side; ?anim=walk|talk|wave to test clips. -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { Everyday } from './src/everyday.js';
+const q = new URLSearchParams(location.search);
+const list = (q.get('who') || 'Male_Adult_05,Female_Adult_10,Male_Adult_09,Female_Adult_04').split(',');
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color('#c9d6dc');
+s.add(new THREE.HemisphereLight('#dfefff', '#6b5a48', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.2); sun.position.set(3, 6, 5); sun.castShadow = true; s.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#9a9488' })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .1, 100);
+const z = +(q.get('z') || 6.5), y = +(q.get('y') || 1.1);
+cam.position.set(0, y + .3, z); cam.lookAt(0, y, 0);
+const people = [];
+for (let i = 0; i < list.length; i++) {
+  const p = await Everyday.create({ avatar: list[i], name: list[i] });
+  p.group.position.set((i - (list.length - 1) / 2) * 1.0, 0, 0);
+  p.group.rotation.y = +(q.get('yaw') || 0);
+  p.targetYaw = p.group.rotation.y;
+  s.add(p.group); people.push(p);
+}
+const anim = q.get('anim');
+if (anim === 'walk') people.forEach(p => p.speed = 1.3);
+if (anim === 'talk') people.forEach(p => p.talking = true);
+if (anim === 'look') people.forEach(p => p.look = () => new THREE.Vector3(3, 1.6, 3));
+let t = 0, last = performance.now();
+function frame() {
+  const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if (anim && !['walk', 'talk', 'look'].includes(anim) && t > 2 && !people.done) { people.done = 1; people.forEach(p => p.gesture(anim, 2.5)); }
+  people.forEach(p => p.update(dt, t));
+  r.render(s, cam); requestAnimationFrame(frame);
+}
+frame(); window.__ok = 1;
+</script></body></html>

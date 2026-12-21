@@ -3,6 +3,7 @@ import { buildForest } from './worlds/forest.js';
 import { buildStreet } from './worlds/street.js';
 import { Squirrel } from './actors.js';
 import { Person } from './person.js';
+import { Everyday } from './everyday.js';
 import { Human } from './human.js';
 import { Director } from './director.js';
 import { Voice } from './voice.js';
@@ -42,6 +43,7 @@ function loadScene(name) {
     const actors = {};
     for (const [id, a] of Object.entries(def.actors)) {
       const actor = a.type === 'squirrel' ? new Squirrel()
+        : a.avatar ? await Everyday.create({ ...a, name: id })
         : a.type === 'human' ? await Human.create({ ...a, name: id })
         : new Person({ ...a, name: id });
       actor.group.position.set(...a.at);

@@ -6,14 +6,14 @@
   "level": "complete beginner who has never studied Spanish and has only just heard a few greetings on the street",
   "camera": {"at": [3.3, 1.65, 50], "look": [4.4, 1.6, 36]},
   "actors": {
-    "javier": {"type": "human", "build": "m", "at": [4.75, 0, 34.9], "yaw": 180, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Rocko", "Reed"], "pitch": 0.9, "rate": 0.9}},
-    "manuel": {"type": "human", "build": "m", "at": [4.2, 0, 26], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#b8b2a8", "beard": true, "top": "#6b5a3a", "pants": "#4a4a50", "shoes": "#2a1f18", "voice": {"names": ["Grandpa", "Reed"], "pitch": 0.85, "rate": 0.85}},
-    "lucia": {"type": "human", "build": "f", "at": [4.3, 0, 22.6], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#2a1a12", "top": "#2f7a6b", "pants": "#2b2f3a", "shoes": "#d9d4c8", "voice": {"names": ["Flo", "Shelley"], "pitch": 1.1, "rate": 0.85}},
-    "pablo": {"type": "human", "build": "m", "at": [3.0, 0, 9], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#3b2a1e", "top": "#c8702a", "pants": "#2f3b55", "shoes": "#5a3a22", "voice": {"names": ["Eddy", "Reed"], "pitch": 1.0, "rate": 0.85}},
-    "marta": {"type": "human", "build": "f", "at": [3.6, 0, 8], "yaw": 0, "skin": "dark", "hairStyle": "Hair_Buns", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#3a2f4a", "shoes": "#1d1d1d", "sleeves": "short", "voice": {"names": ["Sandy", "Shelley"], "pitch": 1.15, "rate": 0.85}},
-    "carmen": {"type": "human", "build": "f", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#4a2a1a", "top": "#7a2e3a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.85}},
-    "paseante": {"type": "human", "build": "m", "at": [-6.4, 0, 40], "skin": "dark", "hairStyle": "Hair_SimpleParted", "hairColor": "#141010", "top": "#3f6e4a", "pants": "#c8b48c", "shoes": "#ffffff", "loop": [[-6.4, -10], [-6.4, 45]], "speed": 1.2},
-    "paseante2": {"type": "human", "build": "f", "at": [-6.0, 0, -5], "skin": "light", "hairStyle": "Hair_Buns", "hairColor": "#8a6a3a", "top": "#a33a5a", "pants": "#2a2a2a", "shoes": "#8a1c1c", "loop": [[-6.0, 48], [-6.0, -12]], "speed": 1.1}
+    "javier": {"avatar": "Male_Adult_14", "type": "human", "build": "m", "at": [4.35, 0, 34.7], "yaw": 180, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Rocko", "Reed"], "pitch": 0.9, "rate": 0.9}},
+    "manuel": {"avatar": "Male_Adult_03", "type": "human", "build": "m", "at": [2.9, 0, 24], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#b8b2a8", "beard": true, "top": "#6b5a3a", "pants": "#4a4a50", "shoes": "#2a1f18", "voice": {"names": ["Grandpa", "Reed"], "pitch": 0.85, "rate": 0.85}},
+    "lucia": {"avatar": "Female_Adult_08", "type": "human", "build": "f", "at": [4.3, 0, 22.6], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#2a1a12", "top": "#2f7a6b", "pants": "#2b2f3a", "shoes": "#d9d4c8", "voice": {"names": ["Flo", "Shelley"], "pitch": 1.1, "rate": 0.85}},
+    "pablo": {"avatar": "Male_Adult_08", "type": "human", "build": "m", "at": [3.0, 0, 9], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#3b2a1e", "top": "#c8702a", "pants": "#2f3b55", "shoes": "#5a3a22", "voice": {"names": ["Eddy", "Reed"], "pitch": 1.0, "rate": 0.85}},
+    "marta": {"avatar": "Female_Adult_04", "type": "human", "build": "f", "at": [3.6, 0, 8], "yaw": 0, "skin": "dark", "hairStyle": "Hair_Buns", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#3a2f4a", "shoes": "#1d1d1d", "sleeves": "short", "voice": {"names": ["Sandy", "Shelley"], "pitch": 1.15, "rate": 0.85}},
+    "carmen": {"avatar": "Female_Adult_05", "type": "human", "build": "f", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#4a2a1a", "top": "#7a2e3a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.85}},
+    "paseante": {"avatar": "Male_Adult_17", "type": "human", "build": "m", "at": [-6.4, 0, 40], "skin": "dark", "hairStyle": "Hair_SimpleParted", "hairColor": "#141010", "top": "#3f6e4a", "pants": "#c8b48c", "shoes": "#ffffff", "loop": [[-6.4, -10], [-6.4, 45]], "speed": 1.2},
+    "paseante2": {"avatar": "Female_Adult_10", "type": "human", "build": "f", "at": [-6.0, 0, -5], "skin": "light", "hairStyle": "Hair_Buns", "hairColor": "#8a6a3a", "top": "#a33a5a", "pants": "#2a2a2a", "shoes": "#8a1c1c", "loop": [[-6.0, 48], [-6.0, -12]], "speed": 1.1}
   },
   "agents": {
     "carmen": {
@@ -33,7 +33,7 @@
   "steps": [
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.25, 1.65, 39.5], "look": [4.5, 1.55, 34.5], "duration": 9},
-      {"do": "walk", "who": "manuel", "to": [4.15, 0, 33.7], "speed": 1.0, "face": "javier"},
+      {"do": "walk", "who": "manuel", "to": [3.45, 0, 34.2], "speed": 1.0, "face": "javier"},
       {"do": "look", "who": "javier", "target": "manuel", "seconds": 0.1}
     ]},
     {"do": "say", "who": "manuel", "text": "¡Buenos días!", "face": "javier", "gesture": "wave", "label": {"target": "manuel", "word": "buenos días", "seconds": 2.6}},

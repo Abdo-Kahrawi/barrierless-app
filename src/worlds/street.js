@@ -104,38 +104,31 @@ function facadeTex(w, h, opts, r) {
     // cornice
     ctx.fillStyle = opts.trim; ctx.fillRect(0, 0, W, 14);
     ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0, 14, W, 5);
-    // ground floor: shop or lobby
+    // ground floor: a warmly lit shop interior, seen through the 3D glass front (see shopfront)
     const gy = H - 3.6 * S;
-    ctx.fillStyle = opts.shopColor; ctx.fillRect(0, gy, W, 3.6 * S);
-    ctx.fillStyle = opts.trim; ctx.fillRect(0, gy, W, 10);
-    const glass = ctx.createLinearGradient(0, gy, 0, H);
-    glass.addColorStop(0, '#5f7d8e'); glass.addColorStop(.5, '#2b3b47'); glass.addColorStop(1, '#1b2630');
-    const doorX = W * (.15 + r() * .1);
-    ctx.fillStyle = glass;
-    ctx.fillRect(S * .4, gy + S * 1.0, doorX - S * .8, S * 2.4);
-    ctx.fillRect(doorX + S * 1.4, gy + S * 1.0, W - doorX - S * 1.8, S * 2.4);
-    // goods in the window
-    // a counter with goods on shelves, seen through the glass
-    ctx.fillStyle = 'rgba(80,60,45,.55)';
-    ctx.fillRect(S * .4, H - S * .9, W - S * .8, S * .5);
-    for (let shelf = 0; shelf < 2; shelf++) {
-      const sy = H - S * (1.55 + shelf * .55);
-      ctx.fillStyle = 'rgba(120,100,80,.45)'; ctx.fillRect(S * .4, sy, W - S * .8, 3);
-      for (let x = S * .5; x < W - S * .5; x += 7 + r() * 6) {
-        if (Math.abs(x - doorX - S * .6) < S * .8) continue;
-        const hh = 6 + r() * 12;
-        ctx.fillStyle = `hsla(${opts.hue ?? r() * 360},${25 + r() * 25}%,${40 + r() * 25}%,.55)`;
-        ctx.fillRect(x, sy - hh, 4 + r() * 4, hh);
+    const inside = ctx.createLinearGradient(0, gy, 0, H);
+    inside.addColorStop(0, '#f6e3bf'); inside.addColorStop(.45, '#d9b98a'); inside.addColorStop(1, '#6b5038');
+    ctx.fillStyle = inside; ctx.fillRect(0, gy, W, 3.6 * S);
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(0, gy + S * 2.6, W, 4);               // back-wall skirting
+    for (let x = S * .8; x < W; x += S * 2.2) {                                             // ceiling lights
+      const g = ctx.createRadialGradient(x, gy + S * .95, 2, x, gy + S * .95, S * .9);
+      g.addColorStop(0, 'rgba(255,245,215,.95)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - S, gy + S * .4, S * 2, S * 1.4);
+    }
+    for (let shelf = 0; shelf < 5; shelf++) {                                               // shelves with small goods
+      const sy = gy + S * (1.25 + shelf * .3);
+      ctx.fillStyle = 'rgba(90,65,40,.85)'; ctx.fillRect(S * .2, sy, W - S * .4, 2);
+      for (let x = S * .25; x < W - S * .3;) {
+        const ww = 3 + r() * 5, hh = 3 + r() * 5;
+        if (r() < .15) { x += ww + 4; continue; }                                         // a gap on the shelf
+        ctx.fillStyle = `hsl(${opts.hue ?? (r() * 360)},${15 + r() * 25}%,${45 + r() * 30}%)`;
+        ctx.fillRect(x, sy - hh, ww, hh);
+        ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x + 1, sy - hh * .6, ww - 2, 1);   // label
+        x += ww + 1;
       }
     }
-    ctx.fillStyle = '#2e2620'; ctx.fillRect(doorX, gy + S * .9, S * 1.2, S * 2.7);           // shop door
-    ctx.fillStyle = glass; ctx.fillRect(doorX + 8, gy + S * 1.05, S * 1.2 - 16, S * 1.6);
-    // sign
-    ctx.fillStyle = opts.signBg; ctx.fillRect(S * .3, gy + S * .15, W - S * .6, S * .65);
-    if (opts.paris) { ctx.strokeStyle = '#c9a54a'; ctx.lineWidth = 3; ctx.strokeRect(S * .35, gy + S * .2, W - S * .7, S * .55); }
-    ctx.fillStyle = opts.signFg; ctx.font = `${opts.paris ? 'italic ' : ''}bold ${S * .46}px Georgia, serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(opts.sign, W / 2, gy + S * .49);
+    ctx.fillStyle = '#5a4130'; ctx.fillRect(W * .55, H - S * 1.0, W * .35, S * 1.0);       // counter
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(W * .55, H - S * 1.0, W * .35, 5);
   });
 }
 
@@ -156,6 +149,7 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(.5, .35, w + .2), std(opts.trim));
   cornice.position.set(fx + dir * .2, h - .2, (z0 + z1) / 2); cornice.castShadow = true; scene.add(cornice);
   if (opts.paris) parisTop(scene, { fx, dir, z0, z1, h, w }, r);
+  if (opts.sign) shopfront(scene, { fx, dir, z0, z1 }, opts, r);
   if (opts.awning) {
     const aw = canvasTex(64, 16, (ctx, W, H) => {
       for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f5f1e6' : opts.awning; ctx.fillRect(i * 8, 0, 8, H); }
@@ -307,27 +301,134 @@ function streetPlaque(scene, x, z, text) {
   p.rotation.y = -Math.PI / 2; p.position.set(x - .02, 3.3, z); scene.add(p);
 }
 
+// A soft sky-and-street reflection for paint and glass (equirectangular; three.js prefilters it).
+let ENV = null;
+function envMap() {
+  if (ENV) return ENV;
+  ENV = canvasTex(512, 256, (ctx, W, H) => {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#7fa8d6'); g.addColorStop(.42, '#e6eef4'); g.addColorStop(.5, '#bfb6a6'); g.addColorStop(1, '#4a4743');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 14 + Math.random() * 20) {                  // building silhouettes along the horizon
+      const h = 20 + Math.random() * 45;
+      ctx.fillStyle = `rgba(${200 + Math.random() * 40},${180 + Math.random() * 40},${150 + Math.random() * 40},.9)`;
+      ctx.fillRect(x, H * .5 - h, 12 + Math.random() * 16, h);
+    }
+  });
+  ENV.mapping = THREE.EquirectangularReflectionMapping;
+  return ENV;
+}
+
+// Wooden shopfront: pilasters, a sign board, a low bulkhead, real glass and a door.
+function shopfront(scene, { fx, dir, z0, z1 }, opts, r) {
+  const w = z1 - z0, zc = (z0 + z1) / 2, out = x => fx + dir * x;
+  const paint = std(opts.shopColor, { roughness: .55 });
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+  const face = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  // sign board with the shop's name
+  const signT = canvasTex(1024, 96, (ctx, W, H) => {
+    ctx.fillStyle = opts.signBg || opts.shopColor; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#c9a54a'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.fillStyle = opts.signFg || '#e8c66a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const size = Math.min(60, (W - 60) / Math.max(4, opts.sign.length) * 1.7);
+    ctx.font = `${opts.paris ? 'italic ' : ''}bold ${size}px Georgia, serif`;
+    ctx.fillText(opts.sign, W / 2, H / 2 + 3);
+  });
+  add(new THREE.BoxGeometry(.16, .72, w - .3), paint, out(.1), 3.12, zc);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w - .5, 7.5), .58), new THREE.MeshStandardMaterial({ map: signT, roughness: .5 }));
+  sign.rotation.y = face; sign.position.set(out(.185), 3.12, zc); scene.add(sign);
+  add(new THREE.BoxGeometry(.24, .08, w - .2), paint, out(.14), 3.5, zc);                  // cornice over the sign
+  // pilasters at both ends and either side of the door
+  const doorZ = z0 + w * (.18 + r() * .12);
+  for (const z of [z0 + .22, z1 - .22, doorZ - .62, doorZ + .62]) {
+    add(new THREE.BoxGeometry(.18, 2.75, .26), paint, out(.09), 1.375, z);
+    add(new THREE.BoxGeometry(.24, .1, .32), paint, out(.12), 2.78, z);
+  }
+  // glass with a low bulkhead under it (both sides of the door)
+  const glassM = new THREE.MeshPhysicalMaterial({ color: '#cfdde4', roughness: .03, metalness: .1, transparent: true, opacity: .16,
+    envMap: envMap(), envMapIntensity: 1.4 });
+  for (const [a, b] of [[z0 + .35, doorZ - .75], [doorZ + .75, z1 - .35]]) {
+    if (b - a < .4) continue;
+    add(new THREE.BoxGeometry(.2, .55, b - a), paint, out(.08), .275, (a + b) / 2);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(b - a, 2.15), glassM);
+    g.rotation.y = face; g.position.set(out(.04), 1.65, (a + b) / 2); scene.add(g);
+    add(new THREE.BoxGeometry(.05, 2.15, .04), paint, out(.05), 1.65, (a + b) / 2);       // mullion
+    add(new THREE.BoxGeometry(.06, .04, b - a), paint, out(.05), 2.2, (a + b) / 2);       // transom bar
+  }
+  // the door: wood with a glazed upper half and a brass handle, set back a little
+  add(new THREE.BoxGeometry(.06, 2.35, 1.0), paint, out(-.12), 1.175, doorZ);
+  const dg = new THREE.Mesh(new THREE.PlaneGeometry(.7, 1.25), glassM);
+  dg.rotation.y = face; dg.position.set(out(-.085), 1.6, doorZ); scene.add(dg);
+  add(new THREE.SphereGeometry(.035, 10, 8), std('#c9a54a', { metalness: .9, roughness: .25 }), out(-.06), 1.05, doorZ + .38);
+  add(new THREE.BoxGeometry(.3, .04, 1.1), std('#3a3a3a'), out(-.02), .02, doorZ);       // step
+}
+
+function profile(pts) {
+  const sh = new THREE.Shape();
+  pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+  return sh;
+}
+function sideExtrude(pts, width, bevel = .06) {
+  const geo = new THREE.ExtrudeGeometry(profile(pts), { depth: width, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel * 1.2, bevelSegments: 3, curveSegments: 6 });
+  geo.translate(0, 0, -width / 2);
+  geo.rotateY(-Math.PI / 2);          // profile x (length) -> z, extrusion -> x (width)
+  geo.computeVertexNormals();
+  return geo;
+}
+const CAR_GEO = {};
 function makeCar(color, r) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, roughness: .35, clearcoat: 1, clearcoatRoughness: .15, metalness: .4 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#1d2830', roughness: .05, metalness: .6 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.75, .62, 4.2), paint); body.position.y = .55; g.add(body);
-  const nose = new THREE.Mesh(new THREE.CapsuleGeometry(.3, 1.15, 6, 12), paint);
-  nose.rotation.z = Math.PI / 2; nose.scale.set(1, 1, .9); nose.position.set(0, .62, 1.9); g.add(nose);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, .55, 2.2), glass); cabin.position.set(0, 1.12, -.2); g.add(cabin);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, .06, 1.9), paint); roof.position.set(0, 1.42, -.25); g.add(roof);
+  const env = envMap();
+  const paint = new THREE.MeshPhysicalMaterial({ color, roughness: .32, metalness: .55, clearcoat: 1, clearcoatRoughness: .08, envMap: env, envMapIntensity: 1.1 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#18222a', roughness: .04, metalness: .8, envMap: env, envMapIntensity: 1.6 });
+  const plastic = std('#1c1c1e', { roughness: .7 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 1, roughness: .18, envMap: env });
+  CAR_GEO.body ??= sideExtrude([[-2.08, .3], [-2.14, .58], [-2.04, .84], [-1.25, .95], [1.18, .97], [2.0, .8], [2.15, .58], [2.1, .3]], 1.62);
+  CAR_GEO.cabin ??= sideExtrude([[-1.22, .9], [-.92, 1.36], [.38, 1.38], [1.2, .92]], 1.44, .04);
+  CAR_GEO.roof ??= sideExtrude([[-.9, 1.33], [-.86, 1.4], [.36, 1.42], [.4, 1.35]], 1.38, .03);
+  const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  add(CAR_GEO.body, paint); add(CAR_GEO.cabin, glass); add(CAR_GEO.roof, paint);
+  // B-pillars and door seams
   for (const s of [-1, 1]) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(.06, .55, .1), paint); pillar.position.set(s * .8, 1.12, .85); g.add(pillar);
-    for (const z of [-1.35, 1.35]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .24, 20), std('#151515', { roughness: .9 }));
-      wheel.rotation.z = Math.PI / 2; wheel.position.set(s * .82, .34, z); g.add(wheel);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .25, 12), std('#9a9a9a', { metalness: .8, roughness: .3 }));
-      hub.rotation.z = Math.PI / 2; hub.position.copy(wheel.position); g.add(hub);
+    add(new THREE.BoxGeometry(.03, .44, .09), paint, s * .76, 1.13, -.25);
+    add(new THREE.BoxGeometry(.012, .5, .012), plastic, s * .875, .66, -.25);
+    add(new THREE.BoxGeometry(.012, .5, .012), plastic, s * .875, .66, .92);
+    add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * .88, .86, .2);        // door handles
+    add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * .88, .86, -.75);
+    const mirror = add(new THREE.BoxGeometry(.2, .1, .1), paint, s * .92, 1.0, .95);
+    mirror.rotation.y = s * .2;
+    add(new THREE.BoxGeometry(.02, .1, 3.6), plastic, s * .88, .42, 0);         // side skirt
+  }
+  // bumpers, grille, lights, number plates (EU style)
+  add(new THREE.BoxGeometry(1.72, .2, .12), plastic, 0, .4, 2.13);
+  add(new THREE.BoxGeometry(1.72, .2, .12), plastic, 0, .4, -2.13);
+  add(new THREE.BoxGeometry(.8, .14, .04), plastic, 0, .62, 2.15);
+  const lightM = new THREE.MeshPhysicalMaterial({ color: '#f4f4ef', emissive: '#fff6d8', emissiveIntensity: .35, roughness: .05, envMap: env });
+  const tailM = std('#a3101a', { emissive: '#6b0a10', emissiveIntensity: .7, roughness: .2 });
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(.38, .1, .06), lightM, s * .6, .7, 2.12).rotation.y = s * -.15;
+    add(new THREE.BoxGeometry(.34, .12, .06), tailM, s * .62, .74, -2.12);
+  }
+  const plateT = canvasTex(128, 28, (ctx, W, H) => {
+    ctx.fillStyle = '#f7f7f2'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#1f4fa8'; ctx.fillRect(0, 0, 14, H);
+    ctx.fillStyle = '#111'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.floor(r() * 9000 + 1000)} ${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}`, W / 2 + 6, H / 2 + 1);
+  });
+  const plateM = new THREE.MeshStandardMaterial({ map: plateT, roughness: .4 });
+  for (const z of [2.2, -2.2]) { const p = add(new THREE.PlaneGeometry(.52, .11), plateM, 0, .42, z); if (z < 0) p.rotation.y = Math.PI; }
+  // wheels: tyre, alloy rim with spokes
+  CAR_GEO.tyre ??= new THREE.TorusGeometry(.25, .09, 12, 28).rotateY(Math.PI / 2);
+  CAR_GEO.rim ??= new THREE.CylinderGeometry(.2, .2, .2, 24).rotateZ(Math.PI / 2);
+  const tyreM = std('#141414', { roughness: .92 }), rimM = new THREE.MeshStandardMaterial({ color: '#b9bcc0', metalness: .9, roughness: .3, envMap: env });
+  for (const s of [-1, 1]) for (const z of [-1.33, 1.3]) {
+    add(CAR_GEO.tyre, tyreM, s * .8, .34, z);
+    add(CAR_GEO.rim, rimM, s * .8, .34, z);
+    for (let k = 0; k < 5; k++) {
+      const sp = add(new THREE.BoxGeometry(.02, .36, .05), rimM, s * .905, .34, z);
+      sp.rotation.x = k * Math.PI * 2 / 5;
     }
-    const head = new THREE.Mesh(new THREE.BoxGeometry(.35, .12, .05), std('#fffbe8', { emissive: '#fff3c4', emissiveIntensity: .6 }));
-    head.position.set(s * .58, .68, 2.11); g.add(head);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(.35, .12, .05), std('#b3121b', { emissive: '#7a0a10', emissiveIntensity: .8 }));
-    tail.position.set(s * .58, .7, -2.11); g.add(tail);
+    add(new THREE.CylinderGeometry(.42, .42, .26, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), plastic, s * .78, .36, z)
+      .material = std('#0d0d0d', { side: THREE.DoubleSide });   // wheel arch shadow
   }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -577,8 +678,8 @@ export function buildStreet(scene, { style } = {}) {
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(.25, .22, .9, 14), std('#2f4a3a', { metalness: .3 })); bin.position.set(x, .45, z); bin.castShadow = true; scene.add(bin);
   }
   if (PARIS) {
-    cafeTerrace(scene, 28.5, 34.5, r);
-    obstacles.push({ x: 4.4, z: 30, r: .5 }, { x: 4.4, z: 33, r: .5 });
+    cafeTerrace(scene, 28.5, 33.1, r);
+    for (let z = 28.5; z < 33.1; z += 1.5) obstacles.push({ x: 4.35, z, r: .7 });   // each table with its chairs
     if (!SPAIN) morrisColumn(scene, -6.4, 24, r);
     streetPlaque(scene, 5, 44, SPAIN ? 'LAS FLORES' : 'RUE DES LILAS');
     for (let z = -40; z < 80; z += 1.6) if (Math.abs(z - 14) > 2.5 && r() < .55) bollard(scene, -5.25, z);
@@ -587,7 +688,7 @@ export function buildStreet(scene, { style } = {}) {
   }
 
   // parked cars along the kerb, and traffic in two lanes
-  const carColors = ['#b8312f', '#2c5f8a', '#e8e4da', '#2b2b2b', '#5a6e4a', '#c9a227', '#8a8f96', '#6b2d5c'];
+  const carColors = ['#c0c3c7', '#f2f2ef', '#1d1e20', '#2a3a55', '#5c6066', '#6e1e22', '#9aa0a6', '#3d4a3a', '#e6e2d8'];
   for (let z = -50; z < 90; z += 7 + r() * 4) {
     if (r() < .3 || Math.abs(z - 14) < 4) continue;
     const c = makeCar(carColors[Math.floor(r() * carColors.length)], r); c.position.set(1.0, ROAD_Y, z); scene.add(c);
