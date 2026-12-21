@@ -1,0 +1,18 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0"><div id=end class=hidden></div>
+<!-- Dev viewer: every car body type side by side. -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { makeCar } from './src/worlds/street.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color('#c9d6dc');
+s.add(new THREE.HemisphereLight('#dfefff', '#6b5a48', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.2); sun.position.set(5, 8, 6); sun.castShadow = true; s.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#555' })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const models = ['city', 'hatch', 'sedan', 'estate', 'suv', 'van'], cols = ['#c0c3c7', '#6e1e22', '#f2f2ef', '#2a3a55', '#1d1e20', '#e6e2d8'];
+models.forEach((m, i) => { const c = makeCar(cols[i], rnd, m); c.position.set((i - 2.5) * 2.6, 0, 0); c.rotation.y = Math.PI / 2 * .7; s.add(c); });
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, .1, 200); cam.position.set(0, 4, 14); cam.lookAt(0, .8, 0);
+r.render(s, cam); setInterval(() => r.render(s, cam), 500);
+</script></body></html>

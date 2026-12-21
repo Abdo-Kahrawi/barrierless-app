@@ -375,60 +375,92 @@ function sideExtrude(pts, width, bevel = .06) {
   geo.computeVertexNormals();
   return geo;
 }
+// Car body types. Side profile in metres along the car (+ = front): h = half length, w = width,
+// lift = extra ground clearance, belt = window line, nose/tail = bonnet and boot height,
+// cab = [rear base, rear roof, front roof, windscreen base], roof = roof height, wr = wheel radius, wb = axles.
+const CAR_MODELS = {
+  sedan:  { h: 2.12, w: 1.62, lift: 0,   belt: .95, nose: .8,  tail: .86, cab: [-1.22, -.92, .38, 1.2],  roof: 1.38, wr: .34, wb: [-1.33, 1.3] },
+  hatch:  { h: 1.95, w: 1.62, lift: 0,   belt: .95, nose: .8,  tail: .98, cab: [-1.85, -1.7, .3, 1.1],   roof: 1.42, wr: .33, wb: [-1.25, 1.2] },
+  city:   { h: 1.7,  w: 1.55, lift: 0,   belt: .93, nose: .82, tail: 1.0, cab: [-1.62, -1.5, .32, .92],  roof: 1.5,  wr: .3,  wb: [-1.1, 1.05] },
+  estate: { h: 2.25, w: 1.66, lift: 0,   belt: .96, nose: .8,  tail: .98, cab: [-2.15, -2.0, .35, 1.2],  roof: 1.43, wr: .34, wb: [-1.42, 1.36] },
+  suv:    { h: 2.25, w: 1.82, lift: .16, belt: 1.15, nose: 1.0, tail: 1.13, cab: [-2.1, -1.95, .45, 1.32], roof: 1.74, wr: .4,  wb: [-1.4, 1.42] },
+  van:    { h: 2.4,  w: 1.86, lift: .08, belt: 1.05, nose: .97, tail: 1.1, cab: [-2.38, -2.37, 1.0, 1.72], roof: 2.0,  wr: .36, wb: [-1.55, 1.62] },
+};
+const CAR_MIX = ['city', 'city', 'hatch', 'hatch', 'hatch', 'sedan', 'sedan', 'estate', 'suv', 'suv', 'van'];
 const CAR_GEO = {};
-function makeCar(color, r) {
+function carGeo(key) {
+  if (CAR_GEO[key]) return CAR_GEO[key];
+  const M = CAR_MODELS[key], { h, lift: L, belt: b, cab: c, roof: R } = M;
+  return CAR_GEO[key] = {
+    body: sideExtrude([[-h + .03, .3 + L], [-h - .03, .58 + L], [-h + .05, M.tail], [c[0] - .02, b], [c[3] - .02, b + .02],
+      [h - .12, M.nose], [h + .03, .58 + L], [h - .02, .3 + L]], M.w),
+    cabin: sideExtrude([[c[0], b - .05], [c[1], R], [c[2], R + .02], [c[3], b - .03]], M.w - .18, .04),
+    roof: sideExtrude([[c[1] + .03, R - .05], [c[1] + .06, R + .02], [c[2] - .03, R + .04], [c[2] + .02, R - .03]], M.w - .24, .03),
+  };
+}
+export function makeCar(color, r, model) {
+  const key = model || CAR_MIX[Math.floor(r() * CAR_MIX.length)];
+  const M = CAR_MODELS[key], G = carGeo(key), h = M.h, hw = M.w / 2, L = M.lift;
   const g = new THREE.Group();
   const env = envMap();
   const paint = new THREE.MeshPhysicalMaterial({ color, roughness: .32, metalness: .55, clearcoat: 1, clearcoatRoughness: .08, envMap: env, envMapIntensity: 1.1 });
   const glass = new THREE.MeshPhysicalMaterial({ color: '#18222a', roughness: .04, metalness: .8, envMap: env, envMapIntensity: 1.6 });
   const plastic = std('#1c1c1e', { roughness: .7 });
   const chrome = new THREE.MeshStandardMaterial({ color: '#d8d8d8', metalness: 1, roughness: .18, envMap: env });
-  CAR_GEO.body ??= sideExtrude([[-2.08, .3], [-2.14, .58], [-2.04, .84], [-1.25, .95], [1.18, .97], [2.0, .8], [2.15, .58], [2.1, .3]], 1.62);
-  CAR_GEO.cabin ??= sideExtrude([[-1.22, .9], [-.92, 1.36], [.38, 1.38], [1.2, .92]], 1.44, .04);
-  CAR_GEO.roof ??= sideExtrude([[-.9, 1.33], [-.86, 1.4], [.36, 1.42], [.4, 1.35]], 1.38, .03);
   const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-  add(CAR_GEO.body, paint); add(CAR_GEO.cabin, glass); add(CAR_GEO.roof, paint);
-  // B-pillars and door seams
+  add(G.body, paint); add(G.cabin, glass); add(G.roof, paint);
+  const pillarZ = key === 'van' ? .45 : (M.cab[1] + M.cab[2]) / 2 - .15;
+  const doorY = (M.belt + .3 + L) / 2 + .05;
   for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(.03, .44, .09), paint, s * .76, 1.13, -.25);
-    add(new THREE.BoxGeometry(.012, .5, .012), plastic, s * .875, .66, -.25);
-    add(new THREE.BoxGeometry(.012, .5, .012), plastic, s * .875, .66, .92);
-    add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * .88, .86, .2);        // door handles
-    add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * .88, .86, -.75);
-    const mirror = add(new THREE.BoxGeometry(.2, .1, .1), paint, s * .92, 1.0, .95);
+    add(new THREE.BoxGeometry(.03, M.roof - M.belt, .09), paint, s * (hw - .06), (M.roof + M.belt) / 2, pillarZ);   // B-pillar
+    add(new THREE.BoxGeometry(.012, M.belt - .4 - L, .012), plastic, s * (hw + .065), doorY, pillarZ);             // door seams
+    add(new THREE.BoxGeometry(.012, M.belt - .4 - L, .012), plastic, s * (hw + .065), doorY, M.cab[3] - .25);
+    add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * (hw + .07), M.belt - .09, pillarZ + .45);              // door handles
+    if (key !== 'city') add(new THREE.BoxGeometry(.02, .03, .14), chrome, s * (hw + .07), M.belt - .09, pillarZ - .5);
+    const mirror = add(new THREE.BoxGeometry(.2, .1, .1), paint, s * (hw + .11), M.belt + .05, M.cab[3] - .25);
     mirror.rotation.y = s * .2;
-    add(new THREE.BoxGeometry(.02, .1, 3.6), plastic, s * .88, .42, 0);         // side skirt
+    add(new THREE.BoxGeometry(.02, .1, 2 * h - .6), plastic, s * (hw + .07), .42 + L, 0);                         // side skirt
   }
+  if (key === 'suv') for (const s of [-1, 1]) add(new THREE.BoxGeometry(.04, .04, 1.9), chrome, s * (hw - .2), M.roof + .08, -.6);   // roof rails
   // bumpers, grille, lights, number plates (EU style)
-  add(new THREE.BoxGeometry(1.72, .2, .12), plastic, 0, .4, 2.13);
-  add(new THREE.BoxGeometry(1.72, .2, .12), plastic, 0, .4, -2.13);
-  add(new THREE.BoxGeometry(.8, .14, .04), plastic, 0, .62, 2.15);
+  add(new THREE.BoxGeometry(M.w + .1, .2, .12), plastic, 0, .4 + L, h + .01);
+  add(new THREE.BoxGeometry(M.w + .1, .2, .12), plastic, 0, .4 + L, -h - .01);
+  add(new THREE.BoxGeometry(.8, .14, .04), plastic, 0, .62 + L, h + .03);
   const lightM = new THREE.MeshPhysicalMaterial({ color: '#f4f4ef', emissive: '#fff6d8', emissiveIntensity: .35, roughness: .05, envMap: env });
   const tailM = std('#a3101a', { emissive: '#6b0a10', emissiveIntensity: .7, roughness: .2 });
   for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(.38, .1, .06), lightM, s * .6, .7, 2.12).rotation.y = s * -.15;
-    add(new THREE.BoxGeometry(.34, .12, .06), tailM, s * .62, .74, -2.12);
+    add(new THREE.BoxGeometry(.36, .1, .06), lightM, s * (hw - .22), .7 + L, h).rotation.y = s * -.15;
+    add(new THREE.BoxGeometry(.3, key === 'van' || key === 'estate' ? .3 : .12, .06), tailM, s * (hw - .2), (M.tail + .62 + L) / 2, -h);
   }
   const plateT = canvasTex(128, 28, (ctx, W, H) => {
     ctx.fillStyle = '#f7f7f2'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#1f4fa8'; ctx.fillRect(0, 0, 14, H);
     ctx.fillStyle = '#111'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.floor(r() * 9000 + 1000)} ${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)]}`, W / 2 + 6, H / 2 + 1);
+    const L3 = () => 'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(r() * 20)];
+    ctx.fillText(`${Math.floor(r() * 9000 + 1000)} ${L3()}${L3()}${L3()}`, W / 2 + 6, H / 2 + 1);
   });
   const plateM = new THREE.MeshStandardMaterial({ map: plateT, roughness: .4 });
-  for (const z of [2.2, -2.2]) { const p = add(new THREE.PlaneGeometry(.52, .11), plateM, 0, .42, z); if (z < 0) p.rotation.y = Math.PI; }
+  for (const z of [h + .08, -h - .08]) { const p = add(new THREE.PlaneGeometry(.52, .11), plateM, 0, .42 + L, z); if (z < 0) p.rotation.y = Math.PI; }
+  // taxi roof light on some saloons and estates
+  if ((key === 'sedan' || key === 'estate') && r() < .25) {
+    const t = canvasTex(128, 32, (ctx, W, H) => { ctx.fillStyle = '#fbf6e0'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#111'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TAXI', W / 2, H / 2 + 1); });
+    const sign = add(new THREE.BoxGeometry(.5, .13, .16), new THREE.MeshStandardMaterial({ map: t, emissive: '#fff3c0', emissiveIntensity: .25 }), 0, M.roof + .1, (M.cab[1] + M.cab[2]) / 2);
+    sign.rotation.y = Math.PI / 2;
+  }
   // wheels: tyre, alloy rim with spokes
+  const ws = M.wr / .34;
   CAR_GEO.tyre ??= new THREE.TorusGeometry(.25, .09, 12, 28).rotateY(Math.PI / 2);
   CAR_GEO.rim ??= new THREE.CylinderGeometry(.2, .2, .2, 24).rotateZ(Math.PI / 2);
-  const tyreM = std('#141414', { roughness: .92 }), rimM = new THREE.MeshStandardMaterial({ color: '#b9bcc0', metalness: .9, roughness: .3, envMap: env });
-  for (const s of [-1, 1]) for (const z of [-1.33, 1.3]) {
-    add(CAR_GEO.tyre, tyreM, s * .8, .34, z);
-    add(CAR_GEO.rim, rimM, s * .8, .34, z);
-    for (let k = 0; k < 5; k++) {
-      const sp = add(new THREE.BoxGeometry(.02, .36, .05), rimM, s * .905, .34, z);
-      sp.rotation.x = k * Math.PI * 2 / 5;
+  const tyreM = std('#141414', { roughness: .92 }), rimM = new THREE.MeshStandardMaterial({ color: r() < .3 ? '#2a2b2e' : '#b9bcc0', metalness: .9, roughness: .3, envMap: env });
+  const spokes = 5 + Math.floor(r() * 3);
+  for (const s of [-1, 1]) for (const z of M.wb) {
+    add(CAR_GEO.tyre, tyreM, s * (hw - .01), M.wr, z).scale.setScalar(ws);
+    add(CAR_GEO.rim, rimM, s * (hw - .01), M.wr, z).scale.setScalar(ws);
+    for (let k = 0; k < spokes; k++) {
+      const sp = add(new THREE.BoxGeometry(.02, .36 * ws, .05), rimM, s * (hw + .095), M.wr, z);
+      sp.rotation.x = k * Math.PI * 2 / spokes;
     }
-    add(new THREE.CylinderGeometry(.42, .42, .26, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), plastic, s * .78, .36, z)
-      .material = std('#0d0d0d', { side: THREE.DoubleSide });   // wheel arch shadow
+    add(new THREE.CylinderGeometry(M.wr + .08, M.wr + .08, .26, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2),
+      std('#0d0d0d', { side: THREE.DoubleSide }), s * (hw - .03), M.wr + .02, z);                                   // wheel arch shadow
   }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -688,8 +720,8 @@ export function buildStreet(scene, { style } = {}) {
   }
 
   // parked cars along the kerb, and traffic in two lanes
-  const carColors = ['#c0c3c7', '#f2f2ef', '#1d1e20', '#2a3a55', '#5c6066', '#6e1e22', '#9aa0a6', '#3d4a3a', '#e6e2d8'];
-  for (let z = -50; z < 90; z += 7 + r() * 4) {
+  const carColors = ['#c0c3c7', '#f2f2ef', '#1d1e20', '#2a3a55', '#5c6066', '#6e1e22', '#9aa0a6', '#3d4a3a', '#e6e2d8', '#8a2a1f', '#3b5f86', '#c9b28a'];
+  for (let z = -50; z < 90; z += 6 + r() * 4) {
     if (r() < .3 || Math.abs(z - 14) < 4) continue;
     const c = makeCar(carColors[Math.floor(r() * carColors.length)], r); c.position.set(1.0, ROAD_Y, z); scene.add(c);
   }
