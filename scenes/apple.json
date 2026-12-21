@@ -1,91 +1,101 @@
 {
   "word": "apple",
-  "camera": {"at": [0, 1.6, 34], "look": [0, 1.4, 20]},
+  "world": "forest",
+  "camera": {"at": [-1.7, 1.62, 3.4], "look": [3.2, 3.0, 0]},
   "actors": {
-    "mia": {"type": "person", "at": [0.6, 0, 27], "yaw": 180, "shirt": "#d9644a", "hair": "#5a3420", "skin": "#eac0a0", "eleven": "21m00Tcm4TlvDq8ikWAM", "voice": {"names": ["Samantha", "Allison", "Ava", "Google US English", "Female"], "pitch": 1.1}, "build": "f", "hairStyle": "long", "height": 0.96, "pants": "#3b4f7a", "shoes": "#f2f2f2", "eyes": "#5b4128"},
-    "leo": {"type": "person", "at": [-0.5, 0, 27.6], "yaw": 180, "shirt": "#3a73a8", "hair": "#1d1510", "skin": "#a9724a", "pants": "#c8b48c", "eleven": "pNInz6obpgDQGcFmaJgB", "voice": {"names": ["Alex", "Tom", "Fred", "Aaron", "Male"], "pitch": 0.9}, "build": "m", "hairStyle": "short", "height": 1.0, "shoes": "#6b4630", "eyes": "#2e1f14"},
+    "mia": {"type": "person", "at": [0.3, 0, 24], "yaw": 180, "build": "f", "height": 0.96, "hairStyle": "long", "hair": "#5a3420", "skin": "#eac0a0", "eyes": "#5b4128", "top": "sweater", "shirt": "#d9644a", "pants": "#3b4f7a", "shoes": "#f2f2f2", "eleven": "21m00Tcm4TlvDq8ikWAM", "voice": {"names": ["Samantha", "Shelley", "Flo", "Female"], "pitch": 1.1}},
+    "leo": {"type": "person", "at": [-0.4, 0, 25.4], "yaw": 180, "build": "m", "hairStyle": "short", "hair": "#1d1510", "skin": "#a9724a", "eyes": "#2e1f14", "top": "tshirt", "shirt": "#3a73a8", "pants": "#c8b48c", "shoes": "#6b4630", "eleven": "pNInz6obpgDQGcFmaJgB", "voice": {"names": ["Eddy", "Fred", "Male"], "pitch": 0.95}},
+    "sam": {"type": "person", "at": [0.7, 0, 26.8], "yaw": 180, "build": "m", "height": 1.03, "hairStyle": "curly", "hair": "#2b1d14", "skin": "#e3b48f", "eyes": "#3f5a6e", "glasses": true, "top": "shirt", "shirt": "#e9e4d8", "jacket": "#5b6b4a", "pants": "#3a3a40", "shoes": "#3a2a20", "eleven": "ErXwobaYiN019PkySvjV", "voice": {"names": ["Reed", "Ralph", "Male"], "pitch": 0.85}},
     "squirrel": {"type": "squirrel", "at": [7.5, 0, -1.5], "yaw": -60}
   },
   "steps": [
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "walk", "who": "mia", "to": [0.9, 0, 3.0], "speed": 1.35},
-        {"do": "walk", "who": "leo", "to": [-0.2, 0, 3.6], "speed": 1.35},
-        {"do": "camera", "to": [0.4, 1.6, 9.0], "look": "mia", "duration": 17.8},
-        {"do": "say", "who": "leo", "text": "It's so quiet here today.", "delay": 4},
-        {"do": "say", "who": "mia", "text": "I know. I love this forest.", "delay": 9}
-      ]
-    },
-    {"do": "say", "who": "mia", "text": "Oh! Look at this tree!", "point": "tree"},
-    {"do": "camera", "look": "tree", "duration": 1.2},
-    {"do": "say", "who": "leo", "text": "Wow. It's full of apples!", "face": "tree", "highlight": "treeApples", "label": {"target": "leoApple", "word": "apples"}},
-    {"do": "drop", "object": "fallen", "to": [2.4, 0, 1.9]},
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "camera", "to": [2.0, 1.35, 4.7], "look": "fallen", "duration": 2.2},
-        {"do": "run", "who": "squirrel", "to": [2.72, 0, 1.8], "speed": 3.2, "face": "fallen", "delay": 0.6},
-        {"do": "say", "who": "leo", "text": "Oh!", "face": "squirrel"}
-      ]
-    },
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "eat", "who": "squirrel", "object": "fallen", "seconds": 7},
-        {"do": "say", "who": "mia", "text": "Look! The squirrel is eating an apple!", "face": "squirrel", "point": "fallen", "label": {"target": "fallen", "word": "apple", "seconds": 5}, "delay": 1},
-        {"do": "say", "who": "leo", "text": "Ha! He loves apples.", "delay": 4.2}
-      ]
-    },
-    {"do": "say", "who": "leo", "text": "Me too. I want an apple!", "face": "tree"},
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "walk", "who": "leo", "to": [4.15, 0, 1.42], "speed": 1.3},
-        {"do": "camera", "look": "leo", "duration": 2}
-      ]
-    },
-    {"do": "pick", "who": "leo", "object": "leoApple"},
-    {"do": "face", "who": "leo", "target": "you"},
-    {"do": "eat", "who": "leo", "object": "leoApple"},
-    {"do": "say", "who": "leo", "text": "Mmm! This apple is so sweet.", "label": {"target": "leoApple", "word": "apple"}},
-    {"do": "say", "who": "mia", "text": "Let me get one too.", "face": "tree"},
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "walk", "who": "mia", "to": [2.25, 0, 1.12], "speed": 1.3},
-        {"do": "camera", "look": "mia", "duration": 1.5}
-      ]
-    },
+    {"do": "camera", "look": [4.3, 3.4, -0.6], "duration": 3.5},
+    {"do": "camera", "look": [2.3, 2.5, 1.0], "duration": 3},
+    {"do": "parallel", "steps": [
+      {"do": "drop", "object": "fallen", "to": [2.4, 0, 1.9]},
+      {"do": "camera", "look": "fallen", "duration": 1.5}
+    ]},
+    {"do": "parallel", "steps": [
+      {"do": "sequence", "steps": [
+        {"do": "run", "who": "squirrel", "to": [2.72, 0, 1.8], "speed": 3.2, "face": "fallen"},
+        {"do": "eat", "who": "squirrel", "object": "fallen", "seconds": 26}
+      ]},
+      {"do": "camera", "look": "squirrel", "duration": 4},
+      {"do": "sequence", "steps": [
+        {"do": "wait", "seconds": 4},
+        {"do": "parallel", "steps": [
+          {"do": "walk", "who": "mia", "to": [1.85, 0, 1.45], "speed": 1.25, "face": "tree"},
+          {"do": "walk", "who": "leo", "to": [1.05, 0, 0.55], "speed": 1.25, "face": "mia"},
+          {"do": "walk", "who": "sam", "to": [2.35, 0, 2.55], "speed": 1.2, "face": "mia"},
+          {"do": "sequence", "steps": [
+            {"do": "wait", "seconds": 2},
+            {"do": "camera", "look": "leo", "duration": 2}
+          ]},
+          {"do": "say", "who": "leo", "text": "Come on, it's this way!", "delay": 3},
+          {"do": "say", "who": "sam", "text": "Wait for me!", "delay": 7},
+          {"do": "say", "who": "mia", "text": "Oh, look! An apple tree!", "point": "tree", "delay": 14}
+        ]}
+      ]}
+    ]},
+    {"do": "camera", "look": [1.6, 1.5, 2.0], "duration": 1},
+    {"do": "say", "who": "leo", "text": "Wow! Look at all those apples!", "face": "tree", "highlight": "treeApples", "label": {"target": "leoApple", "word": "apples"}},
+
     {"do": "pick", "who": "mia", "object": "miaApple"},
-    {
-      "do": "parallel",
-      "steps": [
-        {"do": "walk", "who": "mia", "to": [2.3, 0, 3.8], "speed": 1.2},
-        {"do": "camera", "to": [2.5, 1.55, 6.2], "look": "mia", "duration": 2.5}
-      ]
+    {"do": "offer", "who": "mia", "to": "leo"},
+    {"do": "say", "who": "mia", "text": "Leo, would you like an apple?", "face": "leo", "label": {"target": "miaApple", "word": "apple"}},
+    {"do": "say", "who": "leo", "text": "Yes, please!", "face": "mia", "gesture": "nod"},
+    {"do": "hand", "from": "mia", "to": "leo", "object": "miaApple"},
+    {"do": "say", "who": "leo", "text": "Thank you!", "gesture": "thumbsUp"},
+    {"do": "eat", "who": "leo", "object": "miaApple"},
+    {"do": "say", "who": "leo", "text": "Mmm! It's so sweet."},
+
+    {"do": "pick", "who": "mia", "object": "apple3"},
+    {"do": "offer", "who": "mia", "to": "sam"},
+    {"do": "say", "who": "mia", "text": "Sam, would you like an apple?", "face": "sam", "label": {"target": "apple3", "word": "apple"}},
+    {"do": "say", "who": "sam", "text": "No, thank you.", "face": "mia", "gesture": "palmNo", "gestureSeconds": 2},
+    {"do": "say", "who": "mia", "text": "Okay!", "gesture": "shrug"},
+    {"do": "say", "who": "sam", "text": "But he does!", "point": "squirrel", "label": {"target": "fallen", "word": "apple"}},
+    {"do": "parallel", "steps": [
+      {"do": "say", "who": "leo", "text": "Ha ha!", "gesture": "laugh"},
+      {"do": "gesture", "who": "mia", "name": "laugh", "seconds": 1.5}
+    ]},
+
+    {"do": "look", "who": "mia", "target": "you", "turn": true, "seconds": 0.6},
+    {"do": "say", "who": "mia", "text": "Oh! Hello there!", "face": "you", "gesture": "wave"},
+    {"do": "parallel", "steps": [
+      {"do": "walk", "who": "mia", "to": [-0.1, 0, 2.75], "speed": 1.1},
+      {"do": "camera", "look": "mia", "duration": 1.5},
+      {"do": "look", "who": "leo", "target": "you"},
+      {"do": "look", "who": "sam", "target": "you"}
+    ]},
+    {"do": "offer", "who": "mia"},
+    {"do": "ask", "who": "mia", "text": "Would you like an apple?", "retryText": "An apple? Yes, or no?",
+     "label": {"target": "apple3", "word": "apple", "seconds": 5}, "retries": 1, "record": "your answer",
+     "branches": {
+       "no": {"match": ["no", "nope", "nah", "don't", "do not"], "steps": [
+         {"do": "say", "who": "mia", "text": "No? Okay!", "face": "you", "gesture": "shrug"},
+         {"do": "say", "who": "leo", "text": "More apples for me!", "face": "you", "gesture": "laugh"}
+       ]},
+       "yes": {"match": ["yes", "yeah", "yep", "sure", "please", "ok", "okay", "apple", "apples", "thanks", "thank", "want", "like", "give"], "steps": [
+         {"do": "gesture", "who": "mia", "name": "nod", "seconds": 1},
+         {"do": "give", "object": "apple3"},
+         {"do": "say", "who": "mia", "text": "Here you go! An apple for you.", "face": "you", "label": {"target": "apple3", "word": "apple"}}
+       ]}
+     },
+     "fallback": "yes"
     },
-    {"do": "offer", "who": "mia", "object": "miaApple"},
-    {
-      "do": "ask",
-      "who": "mia",
-      "text": "Would you like an apple?",
-      "retryText": "An apple? Mmm. Would you like an apple?",
-      "label": {"target": "miaApple", "word": "apple", "seconds": 5},
-      "retries": 1,
-      "record": "your answer",
-      "branches": {"no": {"match": ["no", "nope", "nah", "don't", "do not"], "steps": [{"do": "say", "who": "mia", "text": "No? That's okay.", "face": "you"}, {"do": "say", "who": "leo", "text": "More apples for me!", "face": "you"}]}, "yes": {"match": ["yes", "yeah", "yep", "sure", "please", "ok", "okay", "apple", "apples", "thanks", "thank", "want", "like", "give"], "steps": [{"do": "give", "object": "miaApple"}, {"do": "say", "who": "mia", "text": "Here you go. An apple for you!", "face": "you", "label": {"target": "miaApple", "word": "apple"}}]}},
-      "fallback": "yes"
-    },
-    {
-      "do": "ask",
-      "who": "mia",
-      "text": "Can you say it? Apple.",
-      "retryText": "Apple. Say it with me: apple!",
-      "retries": 2,
-      "record": "you saying apple",
-      "branches": {"said": {"match": ["apple", "apples"], "steps": [{"do": "say", "who": "mia", "text": "Yes! Apple! Perfect.", "face": "you"}, {"do": "say", "who": "leo", "text": "Great job!", "face": "you"}]}, "miss": {"match": [], "steps": [{"do": "say", "who": "mia", "text": "Almost! Apple. We'll practice again soon.", "face": "you"}]}},
-      "fallback": "miss"
+    {"do": "ask", "who": "mia", "text": "Can you say it? Apple.", "retryText": "Apple. Say it with me: apple!", "retries": 2,
+     "record": "you saying apple",
+     "branches": {
+       "said": {"match": ["apple", "apples"], "steps": [
+         {"do": "say", "who": "mia", "text": "Yes! Apple! Great job!", "face": "you", "gesture": "thumbsUp"},
+         {"do": "say", "who": "sam", "text": "Well done!", "face": "you", "gesture": "nod"}
+       ]},
+       "miss": {"match": [], "steps": [
+         {"do": "say", "who": "mia", "text": "Almost! Apple. We'll practice again soon.", "face": "you", "gesture": "nod"}
+       ]}
+     },
+     "fallback": "miss"
     },
     {"do": "end", "word": "apple"}
   ]

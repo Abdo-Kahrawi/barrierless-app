@@ -56,7 +56,7 @@ export class Director {
       const sp = Math.min(g.speed, dist * 2.5 + .25);
       const v = to.normalize().multiplyScalar(sp);
       const obstacles = all.filter(o => o !== a).map(o => ({ x: o.group.position.x, z: o.group.position.z, r: o.radius }));
-      obstacles.push(this.world.trunk, { x: this.camBase.x, z: this.camBase.z, r: .35 });
+      obstacles.push(...(this.world.obstacles || []), { x: this.camBase.x, z: this.camBase.z, r: .35 });
       for (const o of obstacles) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
         const range = a.radius + o.r + .55;
@@ -93,8 +93,7 @@ export class Director {
   pos(t) {
     if (Array.isArray(t)) return new THREE.Vector3(...t);
     if (t === 'you') return this.camBase.clone();
-    if (t === 'tree') return this.world.canopyCenter.clone();
-    if (t === 'treeApples') return this.world.canopyCenter.clone();
+    if (this.world.targets?.[t]) return this.world.targets[t]();
     if (this.actors[t]) return this.actors[t].focus();
     const o = this.world.objects[t];
     if (o) return o.getWorldPosition(new THREE.Vector3());
@@ -124,14 +123,31 @@ export class Director {
       const sh = actor.shoulderWorld('R');
       return sh.clone().add(this.pos(target).sub(sh).normalize().multiplyScalar(.75));
     }, [.3, -.2, -1]);
+    if (!actor.holding) actor.handPose.R = 'point';
   }
 
-  relaxArm(a) { if (a.holding) a.holdPose('R'); else a.setIK('R', null); }
+  relaxArm(a) { if (a.holding) a.holdPose('R'); else a.release('R'); }
+
+  // People who walk up and down in the background for life (actor field "loop": [[x,z], [x,z], ...]).
+  startExtras(defs) {
+    for (const [name, d] of Object.entries(defs)) {
+      if (!d.loop) continue;
+      const a = this.actors[name];
+      a.extra = true;
+      (async () => {
+        for (let i = 0; ; i = (i + 1) % d.loop.length) {
+          const [x, z] = d.loop[i];
+          await this.walkTo(a, new THREE.Vector3(x, 0, z), d.speed || 1.2);
+          await this.wait(d.pause ?? .5);
+        }
+      })();
+    }
+  }
 
   // Who looks where while someone talks.
   setLooks(speaker, s) {
     const target = s.point || s.face;
-    const listeners = Object.entries(this.actors).filter(([n, a]) => a !== speaker && a.setIK);
+    const listeners = Object.entries(this.actors).filter(([n, a]) => a !== speaker && a.setIK && !a.extra);
     if (speaker.setIK) {
       if (target) speaker.look = () => this.pos(target);
       else if (listeners.length) speaker.look = () => listeners[0][1].focus();
@@ -153,6 +169,7 @@ export class Director {
 
   // ---------- steps ----------
   async do_parallel(s) { await Promise.all(s.steps.map(x => this.step(x))); }
+  async do_sequence(s) { await this.run(s.steps); }
   async do_wait(s) { await this.wait(s.seconds); }
 
   async do_walk(s) {
@@ -184,6 +201,7 @@ export class Director {
     this.setLooks(a, s);
     if (s.highlight) this.highlight(s.highlight, s.highlightSeconds || 3.5);
     if (s.label) this.ui.label(() => this.pos(s.label.target), s.label.word, s.label.seconds || 4);
+    if (s.gesture && a.gesture) a.gesture(s.gesture, s.gestureSeconds || 1.8);
     a.talking = true;
     this.ui.bubble(a, s.text);
     await this.voice.speak(s.text, { ...a.voice, who: s.who });
@@ -218,6 +236,7 @@ export class Director {
     a.look = () => this.pos(s.object);
     await this.wait(.35);
     a.setIK('R', () => this.pos(s.object), [.5, -.9, -.2]);
+    a.handPose.R = 'open';
     await this.wait(.85);
     a.handR.attach(o);
     const from = o.position.clone(), fromQ = o.quaternion.clone(), idQ = new THREE.Quaternion();
@@ -262,16 +281,65 @@ export class Director {
   }
 
   async do_offer(s) {
-    const a = this.actors[s.who];
-    this.faceTo(a, 'you');
-    a.look = () => this.pos('you');
+    const a = this.actors[s.who], to = s.to || 'you';
+    this.faceTo(a, to);
+    a.look = () => this.pos(to);
     await this.wait(.45);
     a.setIK('R', () => {
       const sh = a.shoulderWorld('R');
-      const dir = this.pos('you').sub(sh); dir.y = 0; dir.normalize();
+      const dir = this.pos(to).sub(sh); dir.y = 0; dir.normalize();
       return sh.addScaledVector(dir, .5).add(new THREE.Vector3(0, -.12, 0));
     });
     await this.wait(.6);
+  }
+
+  // Hand an object from one person to another: both reach to a point between them.
+  async do_hand(s) {
+    const from = this.actors[s.from], to = this.actors[s.to], o = this.world.objects[s.object];
+    const mid = () => {
+      const a = from.shoulderWorld('R'), b = to.shoulderWorld('R');
+      return a.add(b).multiplyScalar(.5).add(new THREE.Vector3(0, -.18, 0));
+    };
+    this.faceTo(from, s.to); this.faceTo(to, s.from);
+    from.look = () => mid(); to.look = () => mid();
+    from.setIK('R', () => mid(), [.6, -1, -.3]);
+    to.setIK('R', () => mid().add(new THREE.Vector3(0, -.04, 0)), [.6, -1, -.3]);
+    to.handPose.R = 'open';
+    await this.wait(1.0);
+    to.handR.attach(o);
+    const p0 = o.position.clone();
+    await this.tween(.25, k => o.position.lerpVectors(p0, new THREE.Vector3(), k));
+    from.holding = null; from.release('R');
+    to.holding = o; to.handPose.R = 'grip';
+    await this.wait(.3);
+    to.holdPose('R');
+    from.look = () => to.focus(); to.look = () => o.getWorldPosition(new THREE.Vector3());
+    await this.wait(.5);
+  }
+
+  async do_gesture(s) {
+    const a = this.actors[s.who];
+    const p = a.gesture(s.name, s.seconds || 1.6);
+    if (s.wait !== false) await p;
+  }
+
+  async do_look(s) {
+    const a = this.actors[s.who];
+    a.look = s.target ? () => this.pos(s.target) : null;
+    if (s.turn) this.faceTo(a, s.target);
+    await this.wait(s.seconds ?? .3);
+  }
+
+  async do_door(s) {
+    const d = this.world.door;
+    const from = d.angle, to = s.open === false ? 0 : (s.angle ?? 1.6);
+    if (to > from) this.audio.creak?.();
+    await this.tween(s.seconds || 1.4, k => d.set(from + (to - from) * k));
+  }
+
+  async do_knock() {
+    for (let i = 0; i < 3; i++) { this.audio.knock?.(); await this.wait(.28); }
+    await this.wait(.4);
   }
 
   async do_give(s) {
@@ -280,14 +348,14 @@ export class Director {
     this.camera.attach(o);
     const from = o.position.clone();
     await this.tween(.9, k => o.position.lerpVectors(from, new THREE.Vector3(.34, -.4, -1.05), k));
-    if (giver) { giver.holding = null; giver.setIK('R', null); }
+    if (giver) { giver.holding = null; giver.release('R'); }
   }
 
   async do_ask(s) {
     const tries = (s.retries ?? 1) + 1;
     for (let i = 0; i < tries; i++) {
       await this.do_say({ who: s.who, text: i === 0 ? s.text : (s.retryText || s.text), face: 'you',
-        label: i === 0 ? s.label : null, after: .1 });
+        label: i === 0 ? s.label : null, gesture: i === 0 ? s.gesture : s.retryGesture, after: .1 });
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
       const branch = this.match(heard, s.branches);
       this.ui.heard(heard.text, !!branch);

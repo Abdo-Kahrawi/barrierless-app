@@ -1,26 +1,74 @@
-// Forest ambience and small sound effects, all synthesised (no audio files needed).
+// Ambience (forest or city) and small sound effects, all synthesised (no audio files needed).
 export class Ambience {
   start() {
+    if (this.ctx) return;
     const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = ctx.createGain(); this.master.gain.value = .6; this.master.connect(ctx.destination);
 
-    // white noise buffer, reused by wind and effects
+    // white noise buffer, reused by wind, traffic and effects
     const buf = this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
-    // soft wind
-    const wind = ctx.createBufferSource(); wind.buffer = buf; wind.loop = true;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
-    const wg = ctx.createGain(); wg.gain.value = .05;
+    // a filtered noise bed: soft wind in the forest, low traffic rumble in the city
+    const bed = ctx.createBufferSource(); bed.buffer = buf; bed.loop = true;
+    this.bedFilter = ctx.createBiquadFilter(); this.bedFilter.type = 'lowpass'; this.bedFilter.frequency.value = 380;
+    this.bedGain = ctx.createGain(); this.bedGain.gain.value = .05;
     const lfo = ctx.createOscillator(); lfo.frequency.value = .12;
     const lfoAmt = ctx.createGain(); lfoAmt.gain.value = .03;
-    lfo.connect(lfoAmt).connect(wg.gain);
-    wind.connect(lp).connect(wg).connect(this.master);
-    wind.start(); lfo.start();
+    lfo.connect(lfoAmt).connect(this.bedGain.gain);
+    bed.connect(this.bedFilter).connect(this.bedGain).connect(this.master);
+    bed.start(); lfo.start();
+    this.kind = 'forest';
 
-    const birds = () => { this.chirp(); setTimeout(birds, 1800 + Math.random() * 4500); };
+    const birds = () => {
+      if (this.kind === 'forest' || Math.random() < .25) this.chirp();
+      setTimeout(birds, 1800 + Math.random() * 4500);
+    };
     setTimeout(birds, 1500);
+    const cars = () => {
+      if (this.kind === 'street') this.carPass();
+      setTimeout(cars, 4000 + Math.random() * 7000);
+    };
+    setTimeout(cars, 2500);
+  }
+
+  setKind(kind) {
+    if (!this.ctx) return;
+    this.kind = kind;
+    const t = this.ctx.currentTime;
+    this.bedFilter.frequency.setTargetAtTime(kind === 'street' ? 240 : 380, t, .5);
+    this.bedGain.gain.setTargetAtTime(kind === 'street' ? .09 : .05, t, .5);
+  }
+
+  carPass() {
+    const { ctx } = this, t = ctx.currentTime, dur = 2.5 + Math.random() * 1.5;
+    const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .8;
+    f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(650, t + dur / 2); f.frequency.linearRampToValueAtTime(250, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + dur / 2); g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(f).connect(g).connect(this.master); src.start(t); src.stop(t + dur);
+  }
+
+  knock() {
+    if (!this.ctx) return;
+    const { ctx } = this, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(90, t + .08);
+    g.gain.setValueAtTime(.7, t); g.gain.exponentialRampToValueAtTime(.0001, t + .12);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + .13);
+    this.burst(1200, 1.5, .05, .35);
+  }
+
+  creak() {
+    if (!this.ctx) return;
+    const { ctx } = this, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(110, t + .6); o.frequency.linearRampToValueAtTime(60, t + 1.1);
+    f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 6;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.07, t + .15); g.gain.linearRampToValueAtTime(0, t + 1.1);
+    o.connect(f).connect(g).connect(this.master); o.start(t); o.stop(t + 1.15);
   }
 
   duck(on) {

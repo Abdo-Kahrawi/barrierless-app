@@ -32,6 +32,7 @@ export class UI {
       b = { el, actor };
       this.bubbles.set(actor, b);
     }
+    for (const other of this.bubbles.values()) if (other !== b) other.el.classList.remove('show');
     b.el.textContent = text;
     b.el.classList.add('show');
     b.hideAt = null;

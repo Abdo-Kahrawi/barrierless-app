@@ -1,14 +1,18 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js';
-import { Person, Squirrel } from './actors.js';
+import { buildForest } from './worlds/forest.js';
+import { buildStreet } from './worlds/street.js';
+import { Squirrel } from './actors.js';
+import { Person } from './person.js';
 import { Director } from './director.js';
 import { Voice } from './voice.js';
 import { Ambience } from './audio.js';
 import { UI } from './ui.js';
 
+const params = new URLSearchParams(location.search);
+const autoAnswers = params.get('answers');               // test hook: ?answers=yes,apple
 // in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
-const MAX_DT = new URLSearchParams(location.search).has('answers') ? .3 : .05;
-const SCENE_FILE = new URLSearchParams(location.search).get('scene') || 'apple';
+const MAX_DT = autoAnswers ? .3 : .05;
+const WORLDS = { forest: buildForest, street: buildStreet };
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -20,33 +24,45 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 200);
-scene.add(camera); // so things the learner is handed can ride along with the camera
-
-const world = buildWorld(scene);
-const def = await fetch(`./scenes/${SCENE_FILE}.json`).then(r => r.json());
-
-const actors = {};
-for (const [name, a] of Object.entries(def.actors)) {
-  const actor = a.type === 'squirrel' ? new Squirrel() : new Person({ ...a, name });
-  actor.group.position.set(...a.at);
-  actor.setYaw(((a.yaw || 0) * Math.PI) / 180);
-  scene.add(actor.group);
-  actors[name] = actor;
-}
-
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 400);
 const ui = new UI(camera);
 const audio = new Ambience();
 const voice = new Voice(audio);
-voice.loadClips(SCENE_FILE);
-const director = new Director({ scene, camera, world, actors, ui, voice, audio });
-director.placeCamera(def.camera);
+let current = null;   // { name, def, world, actors, director }
+let loading = null;
+
+function loadScene(name) {
+  if (loading?.name === name) return loading.promise;
+  const promise = (async () => {
+    const def = await fetch(`./scenes/${name}.json`).then(r => r.json());
+    scene.clear();
+    scene.add(camera);   // things the learner is handed ride along with the camera
+    const world = WORLDS[def.world || 'forest'](scene);
+    const actors = {};
+    for (const [id, a] of Object.entries(def.actors)) {
+      const actor = a.type === 'squirrel' ? new Squirrel() : new Person({ ...a, name: id });
+      actor.group.position.set(...a.at);
+      actor.setYaw(((a.yaw || 0) * Math.PI) / 180);
+      scene.add(actor.group);
+      actors[id] = actor;
+    }
+    voice.loadClips(name);
+    const director = new Director({ scene, camera, world, actors, ui, voice, audio });
+    director.placeCamera(def.camera);
+    current = { name, def, world, actors, director };
+    document.querySelectorAll('[data-scene]').forEach(b => b.classList.toggle('selected', b.dataset.scene === name));
+  })();
+  loading = { name, promise };
+  return promise;
+}
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), MAX_DT);
+  if (!current) return;
+  const { director, world, actors } = current;
   director.update(dt);
-  world.update(director.time);
+  world.update(director.time, dt);
   for (const a of Object.values(actors)) a.update(dt, director.time);
   ui.update();
   renderer.render(scene, camera);
@@ -58,19 +74,28 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// Test hook: ?answers=yes,apple plays the scene with typed answers given automatically.
-const autoAnswers = new URLSearchParams(location.search).get('answers');
 if (autoAnswers) {
   const queue = autoAnswers.split(',');
   ui.typeAnswer = () => new Promise(r => setTimeout(() => r(queue.shift() || ''), 500));
 }
 
-document.getElementById('start-btn').onclick = async () => {
-  audio.start();
+async function start(name) {
+  audio.start();                       // must happen inside the click, before any await
+  await loadScene(name);
+  audio.setKind(current.world.ambience || 'forest');
   if (autoAnswers) voice.mode = 'type';   // test run: no microphone
   else await voice.init();
   document.getElementById('start').classList.add('hidden');
-  await director.run(def.steps);
-};
-if (autoAnswers) setTimeout(() => document.getElementById('start-btn').click(), 300);
+  current.director.startExtras(current.def.actors);
+  await current.director.run(current.def.steps);
+}
+
+document.querySelectorAll('[data-scene]').forEach(b => {
+  b.onclick = () => start(b.dataset.scene);
+  b.onmouseenter = () => loadScene(b.dataset.scene);   // preview the world behind the card
+});
 document.getElementById('again-btn').onclick = () => location.reload();
+
+const first = params.get('scene') || 'apple';
+await loadScene(first);
+if (autoAnswers) setTimeout(() => start(first), 300);

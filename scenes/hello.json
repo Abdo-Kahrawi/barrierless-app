@@ -1,0 +1,67 @@
+{
+  "word": "hello",
+  "world": "street",
+  "camera": {"at": [3.3, 1.62, 46], "look": [3.5, 1.5, 30]},
+  "actors": {
+    "tom": {"type": "person", "at": [3.8, 0, 40], "yaw": 180, "build": "m", "height": 1.02, "hairStyle": "short", "hair": "#2a1d14", "skin": "#c68a5e", "eyes": "#3a2616", "glasses": true, "top": "shirt", "shirt": "#e6eef5", "jacket": "#3b4a5c", "pants": "#4a4f57", "shoes": "#2a1f18", "eleven": "TxGEqnHWrfWFTfGW9XjX", "voice": {"names": ["Rocko", "Eddy", "Fred", "Male"], "pitch": 0.95}},
+    "anna": {"type": "person", "at": [3.4, 0, 6], "yaw": 0, "build": "f", "height": 0.97, "hairStyle": "bun", "hair": "#3b2416", "skin": "#f0c8a8", "eyes": "#4f6b3a", "top": "sweater", "shirt": "#e9d8b8", "jacket": "#8a5a3c", "pants": "#2e3440", "shoes": "#3a2a20", "eleven": "EXAVITQu4vr4xnSDxMaL", "voice": {"names": ["Shelley", "Samantha", "Flo", "Female"], "pitch": 1.1}},
+    "david": {"type": "person", "at": [7.6, 0, 3.0], "yaw": -90, "build": "m", "height": 1.03, "hairStyle": "short", "hair": "#4a3426", "beard": "#4a3426", "skin": "#d9a382", "eyes": "#3a2616", "top": "sweater", "shirt": "#7a2e3a", "pants": "#3b4f7a", "shoes": "#4a3020", "eleven": "VR6AewLTigWG4xSOukaG", "voice": {"names": ["Ralph", "Grandpa", "Fred", "Male"], "pitch": 0.85}},
+    "walker1": {"type": "person", "at": [-6.6, 0, 40], "build": "f", "hairStyle": "long", "hair": "#d8b46a", "skin": "#f3d2b8", "top": "tshirt", "shirt": "#f2c14e", "pants": "#3b4f7a", "shoes": "#ffffff", "loop": [[-6.6, -10], [-6.6, 45]], "speed": 1.2},
+    "walker2": {"type": "person", "at": [-6.2, 0, -5], "build": "m", "hairStyle": "curly", "hair": "#141010", "skin": "#7a4a2e", "top": "sweater", "shirt": "#3f6e4a", "pants": "#2a2a2a", "shoes": "#c0392b", "loop": [[-6.2, 48], [-6.2, -12]], "speed": 1.3},
+    "walker3": {"type": "person", "at": [3.9, 0, -18], "build": "m", "hairStyle": "bald", "beard": "#6b6b6b", "skin": "#e0b090", "top": "shirt", "shirt": "#9bb7d4", "jacket": "#2b2b2b", "pants": "#5a5048", "shoes": "#1a1a1a", "loop": [[3.9, -45], [3.9, -14]], "speed": 1.0}
+  },
+  "steps": [
+    {"do": "parallel", "steps": [
+      {"do": "camera", "to": [3.3, 1.62, 28.5], "look": [3.5, 1.5, 18], "duration": 12.5},
+      {"do": "walk", "who": "tom", "to": [3.8, 0, 22.9], "speed": 1.3},
+      {"do": "walk", "who": "anna", "to": [3.4, 0, 21.5], "speed": 1.2, "delay": 0.8}
+    ]},
+    {"do": "camera", "look": [3.6, 1.55, 22.2], "duration": 0.6},
+    {"do": "say", "who": "tom", "text": "Hi, Anna!", "face": "anna", "gesture": "wave", "label": {"target": "tom", "word": "hi"}},
+    {"do": "say", "who": "anna", "text": "Hello, Tom! How are you?", "face": "tom", "gesture": "wave", "label": {"target": "anna", "word": "hello"}},
+    {"do": "say", "who": "tom", "text": "I'm good, thanks. And you?", "gesture": "nod"},
+    {"do": "say", "who": "anna", "text": "I'm great, thanks!", "gesture": "thumbsUp"},
+    {"do": "say", "who": "tom", "text": "Good! See you later!", "gesture": "wave"},
+    {"do": "say", "who": "anna", "text": "Bye!", "gesture": "wave"},
+    {"do": "parallel", "steps": [
+      {"do": "walk", "who": "anna", "to": [3.9, 0, 62], "speed": 1.25},
+      {"do": "walk", "who": "tom", "to": [3.7, 0, -40], "speed": 1.3, "delay": 0.4},
+      {"do": "sequence", "steps": [
+        {"do": "camera", "look": "anna", "duration": 2.5},
+        {"do": "camera", "look": [4.2, 1.8, 3.0], "duration": 1.2},
+        {"do": "camera", "to": [3.3, 1.62, 5.4], "look": "door", "duration": 16}
+      ]}
+    ]},
+    {"do": "camera", "to": [3.5, 1.62, 3.0], "look": "door", "duration": 2},
+    {"do": "knock"},
+    {"do": "wait", "seconds": 0.8},
+    {"do": "parallel", "steps": [
+      {"do": "door", "open": true, "seconds": 1.4},
+      {"do": "walk", "who": "david", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},
+      {"do": "camera", "look": "david", "duration": 2}
+    ]},
+    {"do": "ask", "who": "david", "text": "Hello!", "gesture": "wave", "retryText": "Hello? Hi there!", "retryGesture": "wave",
+     "retries": 1, "record": "you saying hello",
+     "branches": {
+       "greet": {"match": ["hello", "hi", "hey", "hiya", "howdy", "good morning", "good afternoon", "good evening"], "steps": [
+         {"do": "ask", "who": "david", "text": "How are you?", "retryText": "How are you today?", "retries": 1,
+          "record": "you saying how you are",
+          "branches": {
+            "well": {"match": ["good", "fine", "great", "well", "okay", "ok", "alright", "all right", "not bad", "wonderful", "excellent", "amazing"], "steps": [
+              {"do": "say", "who": "david", "text": "I'm good too, thanks! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+            ]},
+            "other": {"match": [], "steps": [
+              {"do": "say", "who": "david", "text": "I'm good, thanks! Come in, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+            ]}
+          },
+          "fallback": "other"}
+       ]},
+       "none": {"match": [], "steps": [
+         {"do": "say", "who": "david", "text": "Hello, hello! Come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+       ]}
+     },
+     "fallback": "none"
+    },
+    {"do": "end", "word": "hello"}
+  ]
+}

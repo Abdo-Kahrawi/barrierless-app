@@ -1,6 +1,6 @@
 // The forest: sky, rolling ground with a dirt path, swaying grass, trees, the apple tree.
 import * as THREE from 'three';
-import { makeApple } from './actors.js';
+import { makeApple } from '../actors.js';
 
 const TREE = new THREE.Vector3(3.2, 0, 0);          // apple tree position
 const CLEARING = new THREE.Vector2(2.5, 1.5);
@@ -27,7 +27,7 @@ export function groundHeight(x, z) {
   return f * (1.6 + 1.3 * Math.sin(x * .09 + 1) * Math.cos(z * .07) + .7 * Math.sin(x * .21 + z * .13));
 }
 
-function sky(scene, sunDir) {
+export function sky(scene, sunDir) {
   const geo = new THREE.SphereGeometry(400, 32, 16);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -303,7 +303,7 @@ function appleTree(scene) {
   return { tree, canopy, blobs };
 }
 
-export function buildWorld(scene) {
+export function buildForest(scene) {
   const fogColor = new THREE.Color('#c9dbe3');
   scene.fog = new THREE.Fog(fogColor, 30, 95);
   scene.background = fogColor;
@@ -349,6 +349,7 @@ export function buildWorld(scene) {
     fallen: addApple(new THREE.Vector3(2.2, 2.75, 1.15)),
     leoApple: addApple(new THREE.Vector3(4.15, 2.0, 1.05)),
     miaApple: addApple(new THREE.Vector3(2.35, 2.0, .75)),
+    apple3: addApple(new THREE.Vector3(2.1, 2.02, .98)),
   };
 
   // drifting pollen in the sunlight
@@ -366,8 +367,9 @@ export function buildWorld(scene) {
 
   return {
     appleTree: tree, canopy, objects, treeApples,
-    canopyCenter: new THREE.Vector3(TREE.x, 3.5, TREE.z),
-    trunk: { x: TREE.x, z: TREE.z, r: .45 },
+    targets: { tree: () => new THREE.Vector3(TREE.x, 3.5, TREE.z), treeApples: () => new THREE.Vector3(TREE.x, 3.2, TREE.z) },
+    obstacles: [{ x: TREE.x, z: TREE.z, r: .45 }],
+    ambience: 'forest',
     update(t) {
       time.value = t;
       pollen.position.y = Math.sin(t * .2) * .15;
