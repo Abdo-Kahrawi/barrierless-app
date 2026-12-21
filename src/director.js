@@ -103,6 +103,8 @@ export class Director {
   async run(steps) { for (const s of steps) await this.step(s); }
 
   async step(s) {
+    // "nowait": start the step and move on (e.g. people walking off while you go to the door).
+    if (s.nowait) { this.step({ ...s, nowait: false }).catch(e => console.error(e)); return; }
     if (s.delay) await this.wait(s.delay);
     document.body.dataset.step = `${s.do} ${s.who || s.object || ''} ${s.text || ''}`.trim(); // handy when debugging
     const fn = this[`do_${s.do}`];

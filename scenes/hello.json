@@ -24,17 +24,17 @@
     {"do": "say", "who": "tom", "text": "Good! See you later!", "gesture": "wave"},
     {"do": "say", "who": "anna", "text": "Bye!", "gesture": "wave"},
     {"do": "parallel", "steps": [
-      {"do": "walk", "who": "anna", "to": [3.9, 0, 62], "speed": 1.25},
-      {"do": "walk", "who": "tom", "to": [3.7, 0, -40], "speed": 1.3, "delay": 0.4},
+      {"do": "walk", "who": "anna", "to": [3.9, 0, 62], "speed": 1.25, "nowait": true},
+      {"do": "walk", "who": "tom", "to": [3.7, 0, -40], "speed": 1.3, "nowait": true, "delay": 0.4},
       {"do": "sequence", "steps": [
         {"do": "camera", "look": "anna", "duration": 2.5},
         {"do": "camera", "look": [4.2, 1.8, 3.0], "duration": 1.2},
-        {"do": "camera", "to": [3.3, 1.62, 5.4], "look": "door", "duration": 16}
+        {"do": "camera", "to": [3.5, 1.62, 5.0], "look": [5.0, 1.9, 3.98], "duration": 12.5},
+        {"do": "camera", "to": [3.5, 1.62, 3.0], "look": "door", "duration": 1.6}
       ]}
     ]},
-    {"do": "camera", "to": [3.5, 1.62, 3.0], "look": "door", "duration": 2},
     {"do": "knock"},
-    {"do": "wait", "seconds": 0.8},
+    {"do": "wait", "seconds": 0.4},
     {"do": "parallel", "steps": [
       {"do": "door", "open": true, "seconds": 1.4},
       {"do": "walk", "who": "david", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},

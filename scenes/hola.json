@@ -55,18 +55,18 @@
     {"do": "say", "who": "pablo", "text": "Bueno… ¡hasta luego!", "gesture": "wave", "label": {"target": "pablo", "word": "hasta luego", "seconds": 2.6}},
     {"do": "say", "who": "lucia", "text": "¡Adiós! ¡Hasta luego!", "gesture": "wave", "label": {"target": "lucia", "word": "adiós", "seconds": 2.6}},
     {"do": "parallel", "steps": [
-      {"do": "walk", "who": "lucia", "to": [3.9, 0, -40], "speed": 1.25},
-      {"do": "walk", "who": "pablo", "to": [3.6, 0, 62], "speed": 1.25, "delay": 0.3},
-      {"do": "walk", "who": "marta", "to": [4.1, 0, 62], "speed": 1.25, "delay": 0.5},
+      {"do": "walk", "who": "lucia", "to": [3.9, 0, -40], "speed": 1.25, "nowait": true},
+      {"do": "walk", "who": "pablo", "to": [3.6, 0, 62], "speed": 1.25, "nowait": true, "delay": 0.3},
+      {"do": "walk", "who": "marta", "to": [4.1, 0, 62], "speed": 1.25, "nowait": true, "delay": 0.5},
       {"do": "sequence", "steps": [
         {"do": "camera", "look": "lucia", "duration": 2.2},
         {"do": "camera", "look": [4.4, 2.2, 3.0], "duration": 1.2},
-        {"do": "camera", "to": [3.3, 1.65, 6.2], "look": "door", "duration": 15}
+        {"do": "camera", "to": [3.55, 1.65, 5.0], "look": [5.0, 1.9, 3.98], "duration": 12.5},
+        {"do": "camera", "to": [3.55, 1.65, 3.0], "look": "door", "duration": 1.6}
       ]}
     ]},
-    {"do": "camera", "to": [3.55, 1.65, 3.0], "look": "door", "duration": 2},
     {"do": "knock"},
-    {"do": "wait", "seconds": 0.8},
+    {"do": "wait", "seconds": 0.4},
     {"do": "parallel", "steps": [
       {"do": "door", "open": true, "seconds": 1.4},
       {"do": "walk", "who": "carmen", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},

@@ -573,7 +573,7 @@ function house(scene) {
     else if (PARIS) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, w - 10, h - 10); }
     ctx.font = 'bold 44px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('12', w / 2, h / 2 + 2);
   });
-  const num = new THREE.Mesh(new THREE.PlaneGeometry(.36, .18), new THREE.MeshStandardMaterial({ map: plate }));
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(.48, .24), new THREE.MeshStandardMaterial({ map: plate, emissive: '#ffffff', emissiveIntensity: .15, emissiveMap: plate }));
   num.rotation.y = -Math.PI / 2; num.position.set(front - .01, 1.9, dz1 + .45); scene.add(num);
   for (const z of [dz0 - .45, dz1 + .45]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(.14, .3, .14), std('#222', { metalness: .6 })); l.position.set(front - .08, 2.35, z); scene.add(l);
