@@ -57,11 +57,14 @@ export class Director {
       const v = to.normalize().multiplyScalar(sp);
       const obstacles = all.filter(o => o !== a).map(o => ({ x: o.group.position.x, z: o.group.position.z, r: o.radius }));
       obstacles.push(...(this.world.obstacles || []), { x: this.camBase.x, z: this.camBase.z, r: .35 });
+      // avoidance fades out over the last 80 cm: walking up to talk to someone, they would otherwise
+      // be pushed back from their spot and hover there, turning to and fro, until the step timed out
+      const near = Math.min(1, dist / .8);
       for (const o of obstacles) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
         const range = a.radius + o.r + .55;
         if (d > range || d < 1e-4) continue;
-        const s = 1 - d / range;
+        const s = (1 - d / range) * near;
         v.x += (dx / d) * s * sp * 1.6; v.z += (dz / d) * s * sp * 1.6;      // push away
         if (-(dx * to.x + dz * to.z) > 0) {                                   // it's ahead of us: step around it
           let px = to.z, pz = -to.x;
@@ -437,24 +440,33 @@ export class Director {
     const dir = pb0.clone().sub(pa0).setY(0).normalize();                    // a -> b
     const leftA = new V(dir.z, 0, -dir.x);                                     // a's left (b's right)
     const mid = pa0.clone().add(pb0).multiplyScalar(.5);
-    const gap = s.gap ?? .3, aside = .1;
+    const gap = s.gap ?? .28, aside = Math.abs(a.H - b.H) > .05 ? .06 : .1;
     const yawA = Math.atan2(dir.x, dir.z), yawB = Math.atan2(-dir.x, -dir.z);
     a.faceYaw(yawA); b.faceYaw(yawB);
     a.look = () => b.focus(); b.look = () => a.focus();
     await this.wait(.2);
 
     let t0 = Infinity;
-    // hand targets on the other's back (their +x is their left, -z their back)
-    const around = (other, high) => () => {
-      const pat = high ? 0 : Math.max(0, Math.sin((this.time - t0) * 9)) * .035 * (this.time - t0 > .7 && this.time - t0 < 1.8 ? 1 : 0);
-      return high ? other.group.localToWorld(new V(-.03, other.H * .78, -.1))            // over their right shoulder, between the shoulder blades
-                  : other.group.localToWorld(new V(.04, other.H * .6, -.12 - pat));      // round their left side, the small of the back
+    const pat = () => { const t = this.time - t0; return t > .7 && t < 1.8 ? Math.max(0, Math.sin(t * 9)) * .035 : 0; };   // before the hug t0 is Infinity
+    // Hand targets on the other's back (their +x is their left, -z their back). My left hand goes round
+    // their right side, my right hand round their left. Close in height: criss-cross, my left arm over
+    // their shoulder, my right round their waist. Different heights: over-under, the taller one's arms
+    // over the shorter one's shoulders, the shorter one's arms round the taller one's waist.
+    const overUnder = Math.abs(a.H - b.H) > .05;
+    const plan = (me, other) => {
+      if (!overUnder) return { L: [-.13, .78, -.09], R: [.1, .6, -.09], pat: 'R' };
+      return me.H > other.H ? { L: [-.11, .76, -.09], R: [.11, .74, -.09], pat: 'R' }
+                            : { L: [-.11, .6, -.09], R: [.11, .58, -.09], pat: 'L' };
     };
     const fwdOf = p => new V(0, 0, 1).applyQuaternion(p.group.quaternion);
     const arms = () => {
       for (const [me, other] of [[a, b], [b, a]]) {
-        me.setIK('L', around(other, true), [1, -.1, -.2]);
-        me.setIK('R', around(other, false), [-1, -.6, 0]);
+        const P = plan(me, other);
+        for (const side of ['L', 'R']) {
+          const [x, h, z] = P[side];
+          me.setIK(side, () => other.group.localToWorld(new V(x, other.H * h, z - (P.pat === side ? pat() : 0))),
+            side === 'L' ? [1, h > .7 ? -.1 : -.5, -.2] : [-1, h > .7 ? -.1 : -.5, -.2]);
+        }
         me.handPose.R = me.handPose.L = 'cup';
         if (me.palm) me.palm.R = me.palm.L = () => fwdOf(other);
         me.lean = .1;

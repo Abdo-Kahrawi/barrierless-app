@@ -37,7 +37,10 @@
       {"do": "look", "who": "serveur", "target": "bernard", "seconds": 0.1}
     ]},
     {"do": "say", "who": "bernard", "text": "Bonjour !", "face": "serveur", "gesture": "wave", "label": {"target": "bernard", "word": "bonjour", "seconds": 2.6}},
-    {"do": "say", "who": "serveur", "text": "Bonjour, Bernard ! Ça va ?", "face": "bernard", "gesture": "wave", "label": {"target": "serveur", "word": "ça va ?", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "handshake", "a": "bernard", "b": "serveur"},
+      {"do": "say", "delay": 0.9, "who": "serveur", "text": "Bonjour, Bernard ! Ça va ?", "face": "bernard", "label": {"target": "serveur", "word": "ça va ?", "seconds": 2.6}}
+    ]},
     {"do": "say", "who": "bernard", "text": "Très bien, merci.", "gesture": "nod", "label": {"target": "bernard", "word": "très bien", "seconds": 2.6}},
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},

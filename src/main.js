@@ -25,7 +25,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
-const scene = new THREE.Scene();
+let scene = new THREE.Scene();      // replaced by each scene load
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 400);
 const ui = new UI(camera);
 const audio = new Ambience();
@@ -33,13 +33,16 @@ const voice = new Voice(audio);
 let current = null;   // { name, def, world, actors, director }
 let loading = null;
 
+// Each load builds into its own THREE.Scene and only the newest one is shown. (Hovering over the
+// cards loads previews; two loads sharing one scene used to mix their worlds and people together.)
+let loadToken = 0;
 function loadScene(name) {
   if (loading?.name === name) return loading.promise;
+  const token = ++loadToken;
   const promise = (async () => {
     const def = await fetch(`./scenes/${name}.json`).then(r => r.json());
-    scene.clear();
-    scene.add(camera);   // things the learner is handed ride along with the camera
-    const world = WORLDS[def.world || 'forest'](scene);
+    const sc = new THREE.Scene();
+    const world = WORLDS[def.world || 'forest'](sc);
     const actors = {};
     for (const [id, a] of Object.entries(def.actors)) {
       const actor = a.type === 'squirrel' ? new Squirrel()
@@ -48,9 +51,12 @@ function loadScene(name) {
         : new Person({ ...a, name: id });
       actor.group.position.set(...a.at);
       actor.setYaw(((a.yaw || 0) * Math.PI) / 180);
-      scene.add(actor.group);
+      sc.add(actor.group);
       actors[id] = actor;
     }
+    if (token !== loadToken) return;     // a newer load started meanwhile: drop this one
+    scene = sc;
+    scene.add(camera);   // things the learner is handed ride along with the camera
     voice.loadClips(name);
     voice.lang = def.lang || 'en-US';
     const director = new Director({ scene, camera, world, actors, ui, voice, audio, sceneName: name });
@@ -89,6 +95,7 @@ if (autoAnswers) {
 async function start(name) {
   audio.start();                       // must happen inside the click, before any await
   await loadScene(name);
+  if (current?.name !== name) { loading = null; await loadScene(name); }   // a hover preview replaced it
   audio.setKind(current.world.ambience || 'forest');
   if (autoAnswers) voice.mode = 'type';   // test run: no microphone
   else await voice.init();

@@ -1,10 +1,13 @@
 {
   "word": "hello",
   "world": "street",
-  "camera": {"at": [3.3, 1.62, 46], "look": [3.5, 1.5, 30]},
+  "camera": {"at": [3.3, 1.62, 50], "look": [4.4, 1.6, 36]},
   "actors": {
-    "tom": {"avatar": "Male_Adult_06", "type": "person", "at": [3.8, 0, 40], "yaw": 180, "build": "m", "height": 1.02, "hairStyle": "short", "hair": "#2a1d14", "skin": "#c68a5e", "eyes": "#3a2616", "glasses": true, "top": "shirt", "shirt": "#e6eef5", "jacket": "#3b4a5c", "pants": "#4a4f57", "shoes": "#2a1f18", "eleven": "TxGEqnHWrfWFTfGW9XjX", "voice": {"names": ["Rocko", "Eddy", "Fred", "Male"], "pitch": 0.95}},
-    "anna": {"avatar": "Female_Adult_05", "type": "person", "at": [3.4, 0, 6], "yaw": 0, "build": "f", "height": 0.97, "hairStyle": "bun", "hair": "#3b2416", "skin": "#f0c8a8", "eyes": "#4f6b3a", "top": "sweater", "shirt": "#e9d8b8", "jacket": "#8a5a3c", "pants": "#2e3440", "shoes": "#3a2a20", "eleven": "EXAVITQu4vr4xnSDxMaL", "voice": {"names": ["Shelley", "Samantha", "Flo", "Female"], "pitch": 1.1}},
+    "joe": {"avatar": "Male_Adult_14", "type": "person", "at": [4.35, 0, 34.7], "yaw": 180, "build": "m", "voice": {"names": ["Fred", "Ralph", "Male"], "pitch": 0.9}},
+    "frank": {"avatar": "Male_Adult_03", "type": "person", "at": [2.9, 0, 24], "yaw": 0, "build": "m", "voice": {"names": ["Grandpa", "Reed", "Male"], "pitch": 0.85, "rate": 0.9}},
+    "tom": {"avatar": "Male_Adult_06", "type": "person", "at": [3.0, 0, 9], "yaw": 0, "build": "m", "height": 1.02, "hairStyle": "short", "hair": "#2a1d14", "skin": "#c68a5e", "eyes": "#3a2616", "glasses": true, "top": "shirt", "shirt": "#e6eef5", "jacket": "#3b4a5c", "pants": "#4a4f57", "shoes": "#2a1f18", "eleven": "TxGEqnHWrfWFTfGW9XjX", "voice": {"names": ["Rocko", "Eddy", "Fred", "Male"], "pitch": 0.95}},
+    "lisa": {"avatar": "Female_Adult_04", "type": "person", "at": [3.6, 0, 8], "yaw": 0, "build": "f", "voice": {"names": ["Karen", "Moira", "Samantha", "Female"], "pitch": 1.15}},
+    "anna": {"avatar": "Female_Adult_05", "type": "person", "at": [4.3, 0, 22.6], "yaw": -90, "build": "f", "height": 0.97, "hairStyle": "bun", "hair": "#3b2416", "skin": "#f0c8a8", "eyes": "#4f6b3a", "top": "sweater", "shirt": "#e9d8b8", "jacket": "#8a5a3c", "pants": "#2e3440", "shoes": "#3a2a20", "eleven": "EXAVITQu4vr4xnSDxMaL", "voice": {"names": ["Shelley", "Samantha", "Flo", "Female"], "pitch": 1.1}},
     "david": {"avatar": "Male_Adult_05", "type": "person", "at": [7.6, 0, 3.0], "yaw": -90, "build": "m", "height": 1.03, "hairStyle": "short", "hair": "#4a3426", "beard": "#4a3426", "skin": "#d9a382", "eyes": "#3a2616", "top": "sweater", "shirt": "#7a2e3a", "pants": "#3b4f7a", "shoes": "#4a3020", "eleven": "VR6AewLTigWG4xSOukaG", "voice": {"names": ["Ralph", "Grandpa", "Fred", "Male"], "pitch": 0.85}},
     "walker1": {"avatar": "Male_Adult_17", "type": "person", "at": [-6.6, 0, 40], "build": "f", "hairStyle": "long", "hair": "#d8b46a", "skin": "#f3d2b8", "top": "tshirt", "shirt": "#f2c14e", "pants": "#3b4f7a", "shoes": "#ffffff", "loop": [[-6.6, -10], [-6.6, 45]], "speed": 1.2},
     "walker2": {"avatar": "Female_Adult_08", "type": "person", "at": [-6.2, 0, -5], "build": "m", "hairStyle": "curly", "hair": "#141010", "skin": "#7a4a2e", "top": "sweater", "shirt": "#3f6e4a", "pants": "#2a2a2a", "shoes": "#c0392b", "loop": [[-6.2, 48], [-6.2, -12]], "speed": 1.3},
@@ -12,23 +15,42 @@
   },
   "steps": [
     {"do": "parallel", "steps": [
-      {"do": "camera", "to": [3.3, 1.62, 28.5], "look": [3.5, 1.5, 18], "duration": 12.5},
-      {"do": "walk", "who": "tom", "to": [3.8, 0, 22.9], "speed": 1.3},
-      {"do": "walk", "who": "anna", "to": [3.4, 0, 21.5], "speed": 1.2, "delay": 0.8}
+      {"do": "camera", "to": [3.25, 1.62, 39.5], "look": [4.5, 1.55, 34.5], "duration": 9},
+      {"do": "walk", "who": "frank", "to": [3.45, 0, 34.2], "speed": 1.0, "face": "joe"},
+      {"do": "look", "who": "joe", "target": "frank", "seconds": 0.1}
     ]},
-    {"do": "camera", "look": [3.6, 1.55, 22.2], "duration": 0.6},
-    {"do": "say", "who": "tom", "text": "Hi, Anna!", "face": "anna", "gesture": "wave", "label": {"target": "tom", "word": "hi"}},
-    {"do": "say", "who": "anna", "text": "Hello, Tom! How are you?", "face": "tom", "gesture": "wave", "label": {"target": "anna", "word": "hello"}},
-    {"do": "handshake", "a": "tom", "b": "anna"},
-    {"do": "say", "who": "tom", "text": "I'm good, thanks. And you?", "gesture": "nod"},
-    {"do": "say", "who": "anna", "text": "I'm great, thanks!", "gesture": "thumbsUp"},
-    {"do": "say", "who": "tom", "text": "Good! See you later!", "gesture": "wave"},
-    {"do": "say", "who": "anna", "text": "Bye!", "gesture": "wave"},
+    {"do": "say", "who": "frank", "text": "Good morning!", "face": "joe", "gesture": "wave", "label": {"target": "frank", "word": "good morning", "seconds": 2.6}},
     {"do": "parallel", "steps": [
-      {"do": "walk", "who": "anna", "to": [3.9, 0, 62], "speed": 1.25, "nowait": true},
-      {"do": "walk", "who": "tom", "to": [3.7, 0, -40], "speed": 1.3, "nowait": true, "delay": 0.4},
+      {"do": "handshake", "a": "frank", "b": "joe"},
+      {"do": "say", "delay": 0.9, "who": "joe", "text": "Good morning, Frank! How are you?", "face": "frank", "label": {"target": "joe", "word": "how are you?", "seconds": 2.6}}
+    ]},
+    {"do": "say", "who": "frank", "text": "Very well, thanks.", "gesture": "nod", "label": {"target": "frank", "word": "very well", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "camera", "to": [3.2, 1.62, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
+      {"do": "walk", "who": "tom", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "anna"},
+      {"do": "walk", "who": "lisa", "to": [3.45, 0, 21.8], "speed": 1.2, "face": "anna"},
+      {"do": "look", "who": "anna", "target": "tom", "seconds": 0.1}
+    ]},
+    {"do": "say", "who": "tom", "text": "Hi, Anna!", "face": "anna", "gesture": "wave", "label": {"target": "tom", "word": "hi", "seconds": 2.6}},
+    {"do": "say", "who": "anna", "text": "Hi, Tom! How are you?", "face": "tom", "gesture": "wave", "label": {"target": "anna", "word": "how are you?", "seconds": 2.6}},
+    {"do": "hug", "a": "tom", "b": "anna"},
+    {"do": "say", "who": "tom", "text": "I'm good, thanks. And you?", "gesture": "nod", "label": {"target": "tom", "word": "I'm good", "seconds": 2.6}},
+    {"do": "say", "who": "anna", "text": "Great!", "gesture": "thumbsUp"},
+    {"do": "say", "who": "anna", "text": "Hello! My name is Anna.", "face": "lisa", "gesture": "pointSelf", "label": {"target": "anna", "word": "my name is", "seconds": 2.6}},
+    {"do": "say", "who": "anna", "text": "What's your name?", "face": "lisa", "label": {"target": "anna", "word": "what's your name?", "seconds": 2.8}},
+    {"do": "parallel", "steps": [
+      {"do": "handshake", "a": "lisa", "b": "anna"},
+      {"do": "say", "delay": 0.9, "who": "lisa", "text": "My name is Lisa. Nice to meet you!", "face": "anna", "label": {"target": "lisa", "word": "nice to meet you", "seconds": 2.6}}
+    ]},
+    {"do": "say", "who": "anna", "text": "Nice to meet you, Lisa!", "gesture": "nod", "label": {"target": "anna", "word": "nice to meet you", "seconds": 2.6}},
+    {"do": "say", "who": "tom", "text": "Well… see you later, Anna!", "gesture": "wave", "label": {"target": "tom", "word": "see you later", "seconds": 2.6}},
+    {"do": "say", "who": "anna", "text": "Bye! See you!", "gesture": "wave", "label": {"target": "anna", "word": "bye", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "walk", "who": "anna", "to": [3.9, 0, -40], "speed": 1.25, "nowait": true},
+      {"do": "walk", "who": "tom", "to": [3.6, 0, 62], "speed": 1.25, "nowait": true, "delay": 0.3},
+      {"do": "walk", "who": "lisa", "to": [4.1, 0, 62], "speed": 1.25, "nowait": true, "delay": 0.5},
       {"do": "sequence", "steps": [
-        {"do": "camera", "look": "anna", "duration": 2.5},
+        {"do": "camera", "look": "anna", "duration": 2.2},
         {"do": "camera", "look": [4.2, 1.8, 3.0], "duration": 1.2},
         {"do": "camera", "to": [3.5, 1.62, 5.0], "look": [5.0, 1.9, 3.98], "duration": 12.5},
         {"do": "camera", "to": [3.5, 1.62, 3.0], "look": "door", "duration": 1.6}
@@ -49,16 +71,42 @@
           "record": "you saying how you are",
           "branches": {
             "well": {"match": ["good", "fine", "great", "well", "okay", "ok", "alright", "all right", "not bad", "wonderful", "excellent", "amazing"], "steps": [
-              {"do": "say", "who": "david", "text": "I'm good too, thanks! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              {"do": "say", "who": "david", "text": "I'm good too, thanks!", "face": "you", "gesture": "nod"}
             ]},
             "other": {"match": [], "steps": [
-              {"do": "say", "who": "david", "text": "I'm good, thanks! Come in, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              {"do": "say", "who": "david", "text": "Good? Great! I'm good too, thanks.", "face": "you", "gesture": "thumbsUp"}
             ]}
           },
-          "fallback": "other"}
+          "fallback": "other"},
+         {"do": "ask", "who": "david", "text": "I'm David. What's your name?", "gesture": "pointSelf", "retryText": "My name is David. And you?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+            "branches": {
+              "full": {"match": ["my name", "i'm", "i am", "call me", "name is", "it's"], "steps": [
+                {"do": "say", "who": "david", "text": "Nice to meet you, {name}! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]},
+              "justName": {"match": ["\\p{L}+"], "steps": [
+                {"do": "say", "who": "david", "text": "{name}? Nice to meet you, {name}! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]},
+              "silent": {"match": [], "steps": [
+                {"do": "say", "who": "david", "text": "Nice to meet you! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]}
+            },
+            "fallback": "silent"}
        ]},
        "none": {"match": [], "steps": [
-         {"do": "say", "who": "david", "text": "Hello, hello! Come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+         {"do": "say", "who": "david", "text": "Hello… Hello!", "face": "you", "gesture": "wave"},
+         {"do": "ask", "who": "david", "text": "I'm David. What's your name?", "gesture": "pointSelf", "retryText": "My name is David. And you?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+            "branches": {
+              "full": {"match": ["my name", "i'm", "i am", "call me", "name is", "it's"], "steps": [
+                {"do": "say", "who": "david", "text": "Nice to meet you, {name}! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]},
+              "justName": {"match": ["\\p{L}+"], "steps": [
+                {"do": "say", "who": "david", "text": "{name}? Nice to meet you, {name}! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]},
+              "silent": {"match": [], "steps": [
+                {"do": "say", "who": "david", "text": "Nice to meet you! Please, come in!", "face": "you", "gesture": "beckon", "gestureSeconds": 2.4}
+              ]}
+            },
+            "fallback": "silent"}
        ]}
      },
      "fallback": "none"

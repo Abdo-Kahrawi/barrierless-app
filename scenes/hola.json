@@ -37,7 +37,10 @@
       {"do": "look", "who": "javier", "target": "manuel", "seconds": 0.1}
     ]},
     {"do": "say", "who": "manuel", "text": "¡Buenos días!", "face": "javier", "gesture": "wave", "label": {"target": "manuel", "word": "buenos días", "seconds": 2.6}},
-    {"do": "say", "who": "javier", "text": "¡Buenos días, Manuel! ¿Qué tal?", "face": "manuel", "gesture": "wave", "label": {"target": "javier", "word": "¿qué tal?", "seconds": 2.6}},
+    {"do": "parallel", "steps": [
+      {"do": "handshake", "a": "manuel", "b": "javier"},
+      {"do": "say", "delay": 0.9, "who": "javier", "text": "¡Buenos días, Manuel! ¿Qué tal?", "face": "manuel", "label": {"target": "javier", "word": "¿qué tal?", "seconds": 2.6}}
+    ]},
     {"do": "say", "who": "manuel", "text": "Muy bien, gracias.", "gesture": "nod", "label": {"target": "manuel", "word": "muy bien", "seconds": 2.6}},
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},

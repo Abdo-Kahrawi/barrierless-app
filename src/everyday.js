@@ -281,6 +281,7 @@ export class Everyday extends Rigged {
   // The offset is the one from the end of last frame, after the wrist was turned: measured now it would come
   // from the animation's hand pose, which the wrist solver replaces, and the grip would miss by up to 10 cm.
   solveArm(side, T, pole, w) {
+    if (!Number.isFinite(T.x + T.y + T.z)) return;
     const anchor = this[`hand${side}`], wrist = this.bones[`hand_${side.toLowerCase()}`];
     const off = this.gripOff?.[side] || anchor.getWorldPosition(_c).sub(wrist.getWorldPosition(_d));
     super.solveArm(side, T.clone().sub(off), pole, w);
@@ -291,8 +292,10 @@ export class Everyday extends Rigged {
     this.updateHands(dt);
     const b = this.bones;
     this.gripOff ||= { L: new THREE.Vector3(), R: new THREE.Vector3() };
-    for (const side of ['L', 'R'])
-      this[`hand${side}`].getWorldPosition(this.gripOff[side]).sub(b[`hand_${side.toLowerCase()}`].getWorldPosition(_d));
+    for (const side of ['L', 'R']) {
+      const off = this[`hand${side}`].getWorldPosition(_c).sub(b[`hand_${side.toLowerCase()}`].getWorldPosition(_d));
+      if (Number.isFinite(off.x + off.y + off.z)) this.gripOff[side].copy(off);   // never let a bad frame stick
+    }
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
       const want = this.jawHold != null ? this.jawHold

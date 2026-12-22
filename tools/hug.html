@@ -32,17 +32,21 @@ d.placeCamera({ at: [0, 1.6, 5], look: [0, 1.5, 0] });
 A.look = () => B.focus(); B.look = () => A.focus();
 let t = 0, done = false, i = 0;
 const stepName = q.get('step') || 'hug';
-const tick = () => { t += 1 / 60; d.update(1 / 60); A.update(1 / 60, d.time); B.update(1 / 60, d.time); };
+const tick = () => { if (window.__wob) { const y = A.group.rotation.y; window.__wob.push(Math.abs(y - (window.__wobY ?? y))); window.__wobY = y; } t += 1 / 60; d.update(1 / 60); A.update(1 / 60, d.time); B.update(1 / 60, d.time); };
 for (let k = 0; k < 60; k++) tick();                         // settle
-t = 0;
-d.step({ do: stepName, a: 'a', b: 'b', after: q.has('after') ? +q.get('after') : undefined }).then(() => { done = t; });
+t = 0; window.__wob = [];
+// ?script=[...steps] runs those steps instead (actors are "a" and "b")
+const wobble = []; let lastYaw = A.group.rotation.y;
+(q.has('script') ? d.run(JSON.parse(q.get('script'))) : d.step({ do: stepName, a: 'a', b: 'b', after: q.has('after') ? +q.get('after') : undefined })).then(() => { done = t; });
+window.__walkDone = null;
 const log = [];
 for (const T of ts) {
   while (t < T) { tick(); await new Promise(res => setTimeout(res, 0)); }
   const x = (i % cols) * w, y = (rows - 1 - Math.floor(i / cols)) * h; i++;
   r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.clear(); r.render(s, cam);
-  log.push(`${T}s gap ${A.group.position.distanceTo(B.group.position).toFixed(2)}`);
+  const miss = p => ['L', 'R'].map(sd => p.ik[sd] ? sd + ':' + (p.handWorld(sd).distanceTo(p.ik[sd].fn()) * 100).toFixed(0) + 'cm' : sd + ':off').join(' ');
+  log.push(`${T}s gap ${A.group.position.distanceTo(B.group.position).toFixed(2)} | a(H ${A.H.toFixed(2)}) ${miss(A)} | b(H ${B.H.toFixed(2)}) ${miss(B)}`);
 }
-document.title = JSON.stringify({ log, done });
+document.title = JSON.stringify({ log, done, turnsAfterArrival: window.__wob.slice(Math.round((+(q.get('arrive') || 99)) * 60)).filter(x => x > .02).length });
 window.__ok = 1;
 </script></body></html>
