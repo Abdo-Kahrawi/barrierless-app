@@ -27,7 +27,13 @@ const B = await Everyday.create({ avatar: q.get('b') || 'Female_Adult_13', name:
 A.group.position.set(-gap / 2, 0, 0); B.group.position.set(gap / 2, 0, 0);
 A.group.rotation.y = A.targetYaw = Math.PI / 2; B.group.rotation.y = B.targetYaw = -Math.PI / 2;
 s.add(A.group, B.group);
-const d = new Director({ scene: s, camera: new THREE.PerspectiveCamera(), world: { objects: {} }, actors: { a: A, b: B }, audio: new Proxy({}, { get: () => () => {} }) });
+import('./src/actors.js');
+const objects = {};
+if (q.has('apple')) {                                   // ?apple: "a" holds an apple called "apple"
+  const { makeApple } = await import('./src/actors.js');
+  const ap = makeApple(); s.add(ap); A.handR.attach(ap); ap.position.set(0, 0, 0); A.holding = ap; A.holdPose('R'); objects.apple = ap;
+}
+const d = new Director({ scene: s, camera: new THREE.PerspectiveCamera(), world: { objects }, actors: { a: A, b: B }, audio: new Proxy({}, { get: () => () => {} }) });
 d.placeCamera({ at: [0, 1.6, 5], look: [0, 1.5, 0] });
 A.look = () => B.focus(); B.look = () => A.focus();
 let t = 0, done = false, i = 0;

@@ -131,7 +131,13 @@ export class Director {
     if (!actor.holding) { actor.handPose.R = 'point'; if (actor.palm) actor.palm.R = () => new THREE.Vector3(0, -1, 0); }
   }
 
-  relaxArm(a) { if (a.holding) a.holdPose('R'); else a.release('R'); }
+  relaxArm(a) { a.offerTo = null; if (a.holding) a.holdPose('R'); else a.release('R'); }
+  // Before turning away or walking off, bring an arm still held out (an offer) back in, as people do.
+  async settleArm(a) {
+    if (!a.offerTo || !a.setIK) return;
+    this.relaxArm(a);
+    await this.wait(.45);
+  }
 
   // People who walk up and down in the background for life (actor field "loop": [[x,z], [x,z], ...]).
   startExtras(defs) {
@@ -150,14 +156,25 @@ export class Director {
   }
 
   // Who looks where while someone talks.
+  // Who looks where during a line. The speaker looks at whoever the line is addressed to ("face"),
+  // otherwise at the person they last addressed, otherwise at the nearest person in their group.
+  // Only people standing near the speaker (their group) turn to listen; the rest of the street
+  // carries on. Nobody looks at the learner unless a line is addressed to them ("face": "you").
   setLooks(speaker, s) {
     const target = s.point || s.face;
-    const listeners = Object.entries(this.actors).filter(([n, a]) => a !== speaker && a.setIK && !a.extra);
+    const sp = speaker.group.position;
+    const group = Object.entries(this.actors)
+      .filter(([, a]) => a !== speaker && a.setIK && !a.extra && a.group.position.distanceTo(sp) < 3.5)
+      .sort((x, y) => x[1].group.position.distanceTo(sp) - y[1].group.position.distanceTo(sp));
+    if (s.face && this.actors[s.face]) speaker.partner = s.face;
     if (speaker.setIK) {
+      const partner = this.actors[speaker.partner];
+      const inGroup = partner && group.some(([, a]) => a === partner);
       if (target) speaker.look = () => this.pos(target);
-      else if (listeners.length) speaker.look = () => listeners[0][1].focus();
+      else if (inGroup) speaker.look = () => partner.focus();
+      else if (group.length) speaker.look = () => group[0][1].focus();
     }
-    for (const [, l] of listeners) {
+    for (const [, l] of group) {
       if (l.goal) continue;
       l.look = s.point ? () => this.pos(s.point) : () => speaker.focus();
     }
@@ -181,13 +198,14 @@ export class Director {
     const a = this.actors[s.who];
     const target = this.pos(s.to); target.y = 0;
     if (a.group.position.distanceTo(target) < .02) return;
+    await this.settleArm(a);
     if (a.setIK) a.look = null;
     await this.walkTo(a, target, s.speed || 1.3);
     if (s.face) this.faceTo(a, s.face);
   }
   do_run(s) { return this.do_walk({ speed: 3, ...s }); }
 
-  async do_face(s) { this.faceTo(this.actors[s.who], s.target); await this.wait(s.seconds ?? .5); }
+  async do_face(s) { const a = this.actors[s.who]; if (a.offerTo && a.offerTo !== s.target) await this.settleArm(a); this.faceTo(a, s.target); await this.wait(s.seconds ?? .5); }
 
   async do_camera(s) {
     if (s.look) this.lookGoal = s.look;
@@ -210,6 +228,7 @@ export class Director {
   async do_say(s) {
     const a = this.actors[s.who];
     if (s.text.includes('{name}')) s = { ...s, text: s.text.replace(/\{name\}/g, this.heardName()).replace(/,\s*([!?])/g, '$1') };
+    if (s.face && a.offerTo && s.face !== a.offerTo) await this.settleArm(a);
     if (s.face) this.faceTo(a, s.face);
     if (s.point) this.point(a, s.point);
     this.setLooks(a, s);
@@ -227,6 +246,39 @@ export class Director {
     this.ui.hideBubble(a, .8);
     if (s.point && !s.keepPoint) this.relaxArm(a);
     await this.wait(s.after ?? .35);
+  }
+
+  // Two people go on talking among themselves (news, prices, football...) while the scene moves on:
+  // start it with "nowait". Lines go back and forth; their voices get quieter with the learner's
+  // distance (full within `near` metres, gone beyond `far`), pause while the main characters speak,
+  // and the whole talk starts over after a pause (loop: false to say it once).
+  async do_chatter(s) {
+    const near = s.near ?? 2.5, far = s.far ?? 16;
+    const volume = who => {
+      const d = this.actors[who].focus().distanceTo(this.camera.position);
+      return Math.pow(Math.min(1, Math.max(0, (far - d) / (far - near))), 1.6);
+    };
+    const others = who => (s.people || []).filter(p => p !== who);
+    do {
+      for (const L of s.lines) {
+        const a = this.actors[L.who];
+        const listener = this.actors[others(L.who)[0]];
+        // never over the main dialogue
+        while (this.voice.mainBusy) await this.wait(.3);
+        a.look = listener ? () => listener.focus() : null;
+        if (listener) listener.look = () => a.focus();
+        if (L.gesture && a.gesture) a.gesture(L.gesture, L.gestureSeconds || 1.6);
+        const close = a.focus().distanceTo(this.camera.position) < 7;
+        a.talking = true;
+        if (close) this.ui.bubble(a, L.text);
+        const spoke = await this.voice.speakBg(L.text, { ...a.voice, who: L.who }, () => volume(L.who));
+        a.talking = false;
+        if (close) this.ui.hideBubble(a, .6);
+        if (!spoke) { await this.wait(.3); continue; }      // cut off by the main dialogue
+        await this.wait(L.pause ?? .45);
+      }
+      await this.wait(s.loopPause ?? 5);
+    } while (s.loop !== false);
   }
 
   async do_drop(s) {
@@ -258,6 +310,8 @@ export class Director {
     if (a.palm) a.palm.R = () => new THREE.Vector3(0, .35, 1).applyQuaternion(a.group.quaternion);
     await this.wait(.85);
     a.handPose.R = 'grip';
+    const grabAt = this.pos(s.object);
+    a.setIK('R', () => grabAt, [.5, -.9, -.2]);           // don't chase the apple once it is in the hand
     a.handR.attach(o);
     const from = o.position.clone(), fromQ = o.quaternion.clone(), idQ = new THREE.Quaternion();
     this.audio.pluck();
@@ -325,6 +379,7 @@ export class Director {
 
   async do_offer(s) {
     const a = this.actors[s.who], to = s.to || 'you';
+    a.offerTo = to;
     this.faceTo(a, to);
     a.look = () => this.pos(to);
     await this.wait(.45);
@@ -361,11 +416,14 @@ export class Director {
     if (to.palm) to.palm.R = () => new THREE.Vector3(0, -1, 0);
     await this.wait(1.0);
     to.handPose.R = 'grip';
+    // hold the hand where it closed: the target was the apple, which now moves with the hand
+    const grabAt = o.getWorldPosition(new THREE.Vector3());
+    to.setIK('R', () => grabAt, [.6, -1, -.3]);
     await this.wait(.25);
     to.handR.attach(o);
     const p0 = o.position.clone();
     await this.tween(.25, k => o.position.lerpVectors(p0, new THREE.Vector3(), k));
-    from.holding = null; from.release('R');
+    from.holding = null; from.release('R'); from.offerTo = null;
     to.holding = o; to.handPose.R = 'grip';
     await this.wait(.3);
     to.holdPose('R');
@@ -554,6 +612,7 @@ export class Director {
 
   async do_look(s) {
     const a = this.actors[s.who];
+    if (s.turn && a.offerTo && a.offerTo !== s.target) await this.settleArm(a);
     a.look = s.target ? () => this.pos(s.target) : null;
     if (s.turn) this.faceTo(a, s.target);
     await this.wait(s.seconds ?? .3);

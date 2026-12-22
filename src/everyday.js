@@ -12,8 +12,15 @@ const fbx = new FBXLoader();
 const cache = new Map();
 const once = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
 const texLoader = new THREE.TextureLoader();
+// A texture file that fails to load is taken off every material using it (an empty normal map
+// shades a face black, an empty colour map paints it black).
 const tex = (url, color = true) => once(url, () => {
-  const t = texLoader.load(url);
+  const t = texLoader.load(url, undefined, undefined, () => {
+    console.warn('Missing texture', url);
+    t.userData.missing = true;
+    for (const [m, slot] of t.userData.users || []) { m[slot] = null; m.needsUpdate = true; }
+  });
+  t.userData.users = [];
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -158,6 +165,10 @@ export class Everyday extends Rigged {
       metalness: 0,
     });
     if (hair) Object.assign(mat, { alphaTest: .4, side: THREE.DoubleSide });
+    for (const slot of ['map', 'normalMap']) {
+      const t = mat[slot]; if (!t) continue;
+      if (t.userData.missing) mat[slot] = null; else t.userData.users.push([mat, slot]);
+    }
     return mat;
   }
 

@@ -42,6 +42,18 @@
       {"do": "say", "delay": 0.9, "who": "javier", "text": "¡Buenos días, Manuel! ¿Qué tal?", "face": "manuel", "label": {"target": "javier", "word": "¿qué tal?", "seconds": 2.6}}
     ]},
     {"do": "say", "who": "manuel", "text": "Muy bien, gracias.", "gesture": "nod", "label": {"target": "manuel", "word": "muy bien", "seconds": 2.6}},
+    {"do": "chatter", "people": ["manuel", "javier"], "nowait": true, "delay": 0.6, "lines": [
+      {"who": "javier", "text": "¿Has visto las noticias esta mañana?"},
+      {"who": "manuel", "text": "Sí, sí. Otra vez las elecciones.", "gesture": "shrug"},
+      {"who": "javier", "text": "Los políticos prometen mucho, y luego…"},
+      {"who": "manuel", "text": "…y luego nada. Siempre igual.", "gesture": "shake"},
+      {"who": "javier", "text": "Y todo está más caro. El café, el pan…"},
+      {"who": "manuel", "text": "¡Ni me lo digas! Y el alquiler en Madrid…"},
+      {"who": "javier", "text": "¿Y el partido de anoche? ¿Lo viste?"},
+      {"who": "manuel", "text": "¡Qué partido! ¡Ganamos en el último minuto!", "gesture": "laugh"},
+      {"who": "javier", "text": "Bueno, ¿lo de siempre? ¿Un café con leche?"},
+      {"who": "manuel", "text": "Sí, por favor. Y una tostada.", "gesture": "nod"}
+    ]},
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
       {"do": "walk", "who": "pablo", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "lucia"},

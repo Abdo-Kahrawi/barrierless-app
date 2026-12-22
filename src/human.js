@@ -127,7 +127,7 @@ export class Rigged extends Actor {
   setIK(side, fn, pole) { this.ik[side] = fn ? { fn, pole: pole ? new THREE.Vector3(...pole) : null } : null; }
   holdPose(side = 'R') {
     const s = side === 'R' ? -1 : 1, H = this.H;
-    this.setIK(side, () => this.group.localToWorld(new THREE.Vector3(s * .15, .62 * H, .3)), [s * -.3, -1, -.2]);
+    this.setIK(side, () => this.group.localToWorld(new THREE.Vector3(s * .15, .62 * H, .3)), [s * .4, -1, -.1]);   // elbow out to the side, never into the belly
     this.handPose[side] = 'grip';
     // palm up and turned in toward the body, as when carrying an apple
     if (this.palm) this.palm[side] = () => new THREE.Vector3(-s * .55, 1, .1).applyQuaternion(this.group.quaternion);

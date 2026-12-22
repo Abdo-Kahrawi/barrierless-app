@@ -25,6 +25,18 @@
       {"do": "say", "delay": 0.9, "who": "joe", "text": "Good morning, Frank! How are you?", "face": "frank", "label": {"target": "joe", "word": "how are you?", "seconds": 2.6}}
     ]},
     {"do": "say", "who": "frank", "text": "Very well, thanks.", "gesture": "nod", "label": {"target": "frank", "word": "very well", "seconds": 2.6}},
+    {"do": "chatter", "people": ["frank", "joe"], "nowait": true, "delay": 0.6, "lines": [
+      {"who": "joe", "text": "Did you see the news this morning?"},
+      {"who": "frank", "text": "Oh, yes. The elections again.", "gesture": "shrug"},
+      {"who": "joe", "text": "Promises, promises. They all say the same thing."},
+      {"who": "frank", "text": "And nothing ever changes.", "gesture": "shake"},
+      {"who": "joe", "text": "And everything costs more. Gas, groceries…"},
+      {"who": "frank", "text": "Don't get me started on the rent!"},
+      {"who": "joe", "text": "Did you watch the game last night?"},
+      {"who": "frank", "text": "What a game! They won in the last minute!", "gesture": "laugh"},
+      {"who": "joe", "text": "Well, I'm getting a coffee. Want one?"},
+      {"who": "frank", "text": "Sure, thanks. Black, no sugar.", "gesture": "nod"}
+    ]},
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.2, 1.62, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
       {"do": "walk", "who": "tom", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "anna"},

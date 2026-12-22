@@ -42,6 +42,18 @@
       {"do": "say", "delay": 0.9, "who": "serveur", "text": "Bonjour, Bernard ! Ça va ?", "face": "bernard", "label": {"target": "serveur", "word": "ça va ?", "seconds": 2.6}}
     ]},
     {"do": "say", "who": "bernard", "text": "Très bien, merci.", "gesture": "nod", "label": {"target": "bernard", "word": "très bien", "seconds": 2.6}},
+    {"do": "chatter", "people": ["bernard", "serveur"], "nowait": true, "delay": 0.6, "lines": [
+      {"who": "serveur", "text": "Tu as vu les infos ce matin ?"},
+      {"who": "bernard", "text": "Oui… Encore les élections.", "gesture": "shrug"},
+      {"who": "serveur", "text": "Ils parlent, ils parlent… et rien ne change."},
+      {"who": "bernard", "text": "Rien du tout. Toujours la même chose.", "gesture": "shake"},
+      {"who": "serveur", "text": "Et tout est plus cher ! Le pain, l'essence…"},
+      {"who": "bernard", "text": "Et les loyers à Paris, n'en parlons pas !"},
+      {"who": "serveur", "text": "Et le match d'hier soir ? Tu l'as vu ?"},
+      {"who": "bernard", "text": "Quel match ! Un but à la dernière minute !", "gesture": "laugh"},
+      {"who": "serveur", "text": "Bon, comme d'habitude ? Un petit café ?"},
+      {"who": "bernard", "text": "Oui, un café et un croissant, s'il te plaît.", "gesture": "nod"}
+    ]},
     {"do": "parallel", "steps": [
       {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
       {"do": "walk", "who": "hugo", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "camille"},
