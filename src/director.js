@@ -284,23 +284,40 @@ export class Director {
       a.nibbling = false;
       return;
     }
-    a.look = null;
+    // A person: hold the apple below the chin, open the mouth, bring the apple to the lips, bite,
+    // pull it away (so the bite shows) and chew, looking at the apple between bites.
+    const V = THREE.Vector3, R = .046;                          // apple radius (actors.js)
+    const up = new V(0, 1, 0);
+    const fwd = () => a.lipsWorld().sub(a.mouthWorld()).setY(0).normalize();
+    const ready = () => a.lipsWorld().addScaledVector(fwd(), .15).addScaledVector(up, -.11);
+    const bite = () => a.lipsWorld().addScaledVector(fwd(), R - .008).addScaledVector(up, -.018);
+    let k = 0;
+    a.setIK('R', () => ready().lerp(bite(), k), [-.5, -1, .3]);  // elbow down and out
+    a.handPose.R = 'grip';
+    // palm toward the face and up a little, so the fingers wrap the far side and the near side is free to bite
+    if (a.palm) a.palm.R = () => new V(.8, .7, 0).applyQuaternion(a.group.quaternion).addScaledVector(fwd(), -.3);
+    const apple = () => o.getWorldPosition(new V());
+    a.look = apple;
+    await this.wait(.75);
     const bites = s.bites || 2;
-    const mouthTarget = () => a.mouthWorld().add(a.headForward().multiplyScalar(.068)).add(new THREE.Vector3(0, -.03, 0));
     for (let i = 0; i < bites; i++) {
-      a.setIK('R', mouthTarget, [-.5, -1, .5]);           // elbow down and out, apple in front of the mouth
-      a.handPose.R = 'grip';
-      if (a.palm) a.palm.R = () => new THREE.Vector3(.8, .7, 0).applyQuaternion(a.group.quaternion).addScaledVector(a.headForward(), -.3);
-      await this.wait(.9);
+      a.chewing = false;
+      a.look = () => a.lipsWorld().addScaledVector(fwd(), .6).addScaledVector(up, -.12);   // head level, slightly down
+      a.jawHold = 1.6;                                          // open wide
+      await this.tween(.5, v => { k = v; });
+      a.jawHold = .55;                                          // teeth close on the apple
       this.audio.crunch(1);
-      o.userData.bite?.(o.worldToLocal(a.mouthWorld()));
-      if (a.bones?.jaw) a.talking = true;                 // chewing
-      a.holdPose('R');
-      a.look = () => o.getWorldPosition(new THREE.Vector3());
-      await this.wait(i < bites - 1 ? .9 : 1.2);
-      a.talking = false;
-      a.look = null;
+      o.userData.bite?.(o.worldToLocal(a.lipsWorld()));
+      await this.wait(.22);
+      await this.tween(.4, v => { k = 1 - v; });                // pull it away, the bite now visible
+      a.jawHold = null; a.chewing = true;
+      a.look = apple;
+      await this.wait(i < bites - 1 ? 1.5 : .6);
     }
+    a.holdPose('R');
+    a.look = null;
+    await this.wait(1.2);
+    a.chewing = false;
   }
 
   async do_offer(s) {
@@ -354,16 +371,19 @@ export class Director {
   }
 
   // A short step straight to a spot (no steering), still facing `faceTarget`: used to close in for a greeting.
+  // Moving away from where they face, they step backwards.
   async stepTo(a, target, faceTarget, seconds = .9) {
     const from = a.group.position.clone();
     const dist = from.distanceTo(target);
     if (dist < .03) return;
+    const move = target.clone().sub(from).setY(0);
     await this.tween(seconds, k => {
       a.group.position.lerpVectors(from, target, k);
       a.speed = k < .95 ? dist / seconds : 0;
       if (faceTarget) this.faceTo(a, faceTarget);
+      a.walkBack = move.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(a.group.quaternion)) < 0;
     });
-    a.speed = 0;
+    a.speed = 0; a.walkBack = false;
   }
 
   // Two people step to `gap` metres apart, face to face. Returns their unit facing direction (a -> b).
@@ -406,40 +426,111 @@ export class Director {
     await this.wait(.35);
   }
 
-  // Hug: step in close, arms around each other's back (right arms high, left arms low so they don't clash),
-  // heads to the side, a couple of pats on the back, then step back.
+  // Hug, as people do it: each takes a step in, a little to their own left so the heads pass;
+  // they lean in, and since each chin goes over the other's right shoulder, the left arm goes over
+  // that shoulder and the right arm under, round the waist (the two people's arms then never cross);
+  // a couple of pats; then they let go and step back to where they stood, keeping their distance.
   async do_hug(s) {
     const a = this.actors[s.a], b = this.actors[s.b];
-    const pa0 = a.group.position.clone(), pb0 = b.group.position.clone();
-    await this.closeIn(a, b, s.gap ?? .32);
     const V = THREE.Vector3;
-    const t0 = this.time;
-    const around = (me, other, side) => () => {
-      const high = side === 'R';
-      const pat = high ? 0 : Math.max(0, Math.sin((this.time - t0) * 9)) * .04 * (this.time - t0 > 1 ? 1 : 0);
-      // side R reaches round the other's left; L round their right
-      return other.group.localToWorld(new V(high ? .07 : -.09, other.H * (high ? .76 : .62), .0 + pat));
-    };
-    const fwdOf = p => new V(0, 0, 1).applyQuaternion(p.group.quaternion);
-    for (const [me, other] of [[a, b], [b, a]]) {
-      me.setIK('R', around(me, other, 'R'), [-1, -.6, -.3]);
-      me.setIK('L', around(me, other, 'L'), [1, -.6, -.3]);
-      me.handPose.R = me.handPose.L = 'open';
-      if (me.palm) me.palm.R = me.palm.L = () => fwdOf(other);
-      // head to the side, over the other's shoulder
-      me.look = () => other.group.localToWorld(new V(.35, other.H * .86, -.4));
-    }
-    await this.wait(s.seconds ?? 2.2);
-    for (const p of [a, b]) { p.release('R'); p.release('L'); }
+    const pa0 = a.group.position.clone(), pb0 = b.group.position.clone();
+    const dir = pb0.clone().sub(pa0).setY(0).normalize();                    // a -> b
+    const leftA = new V(dir.z, 0, -dir.x);                                     // a's left (b's right)
+    const mid = pa0.clone().add(pb0).multiplyScalar(.5);
+    const gap = s.gap ?? .3, aside = .1;
+    const yawA = Math.atan2(dir.x, dir.z), yawB = Math.atan2(-dir.x, -dir.z);
+    a.faceYaw(yawA); b.faceYaw(yawB);
     a.look = () => b.focus(); b.look = () => a.focus();
     await this.wait(.2);
-    // step back to a talking distance
-    const dir = b.group.position.clone().sub(a.group.position).setY(0).normalize();
-    const mid = a.group.position.clone().add(b.group.position).multiplyScalar(.5);
-    const gap = s.after ?? Math.min(1.1, pa0.distanceTo(pb0));
+
+    let t0 = Infinity;
+    // hand targets on the other's back (their +x is their left, -z their back)
+    const around = (other, high) => () => {
+      const pat = high ? 0 : Math.max(0, Math.sin((this.time - t0) * 9)) * .035 * (this.time - t0 > .7 && this.time - t0 < 1.8 ? 1 : 0);
+      return high ? other.group.localToWorld(new V(-.03, other.H * .78, -.1))            // over their right shoulder, between the shoulder blades
+                  : other.group.localToWorld(new V(.04, other.H * .6, -.12 - pat));      // round their left side, the small of the back
+    };
+    const fwdOf = p => new V(0, 0, 1).applyQuaternion(p.group.quaternion);
+    const arms = () => {
+      for (const [me, other] of [[a, b], [b, a]]) {
+        me.setIK('L', around(other, true), [1, -.1, -.2]);
+        me.setIK('R', around(other, false), [-1, -.6, 0]);
+        me.handPose.R = me.handPose.L = 'cup';
+        if (me.palm) me.palm.R = me.palm.L = () => fwdOf(other);
+        me.lean = .1;
+        // chin over the other's right shoulder
+        me.look = () => other.group.localToWorld(new V(-.45, other.H * .86, -.35));
+      }
+    };
+    // the step in; arms come up as they arrive
     await Promise.all([
-      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2), b.name, .8),
-      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2), a.name, .8),
+      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2).addScaledVector(leftA, aside), null, .85),
+      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2).addScaledVector(leftA, -aside), null, .85),
+      this.wait(.4).then(arms),
+    ]);
+    t0 = this.time;
+    this.audio.pat?.();
+    await this.wait(s.seconds ?? 2.0);
+
+    // let go, look at each other, step back
+    for (const p of [a, b]) { p.release('R'); p.release('L'); p.lean = 0; }
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await this.wait(.35);
+    const back = s.after ?? pa0.distanceTo(pb0);
+    await Promise.all([
+      this.stepTo(a, mid.clone().addScaledVector(dir, -back / 2), null, .9),
+      this.stepTo(b, mid.clone().addScaledVector(dir, back / 2), null, .9),
+    ]);
+  }
+
+  // La bise (France): a step in, a hand resting lightly on the other's arm, cheek to cheek on one
+  // side (each leans to their own left, so right cheeks meet), a soft kiss sound, then the other
+  // side; then back to where they stood. Two kisses, as in Paris (s.kisses to change).
+  async do_bise(s) {
+    const a = this.actors[s.a], b = this.actors[s.b];
+    const V = THREE.Vector3;
+    const pa0 = a.group.position.clone(), pb0 = b.group.position.clone();
+    const dir = pb0.clone().sub(pa0).setY(0).normalize();
+    const mid = pa0.clone().add(pb0).multiplyScalar(.5);
+    const gap = s.gap ?? .38;
+    a.faceYaw(Math.atan2(dir.x, dir.z)); b.faceYaw(Math.atan2(-dir.x, -dir.z));
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await this.wait(.15);
+    const touch = () => {
+      for (const [me, other] of [[a, b], [b, a]]) {
+        // right hand light on the other's left upper arm
+        me.setIK('R', () => other.group.localToWorld(new V(.21, other.H * .74, .02)), [-.6, -1, -.2]);
+        me.handPose.R = 'cup';
+        if (me.palm) me.palm.R = () => new V(-1, 0, 0).applyQuaternion(other.group.quaternion);
+        me.lean = .2;
+      }
+    };
+    await Promise.all([
+      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2), null, .8),
+      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2), null, .8),
+      this.wait(.45).then(touch),
+    ]);
+    const kisses = s.kisses ?? 2;
+    for (let i = 0; i < kisses; i++) {
+      const side = i % 2 ? -1 : 1;                        // +1: lean to own left, right cheeks together
+      for (const [me, other] of [[a, b], [b, a]]) {
+        me.leanSide = .16 * side;
+        // look past the other's head, on the side the cheeks meet
+        me.look = () => other.group.localToWorld(new V(-.55 * side, other.H * .9, -.35));
+      }
+      await this.wait(.5);
+      this.audio.kiss?.();
+      await this.wait(.3);
+      for (const p of [a, b]) { p.leanSide = 0; p.look = null; }
+      if (i < kisses - 1) await this.wait(.25);
+    }
+    for (const p of [a, b]) { p.leanSide = 0; p.lean = 0; p.release('R'); }
+    a.look = () => b.focus(); b.look = () => a.focus();
+    await this.wait(.4);
+    const back = s.after ?? pa0.distanceTo(pb0);
+    await Promise.all([
+      this.stepTo(a, mid.clone().addScaledVector(dir, -back / 2), null, .9),
+      this.stepTo(b, mid.clone().addScaledVector(dir, back / 2), null, .9),
     ]);
   }
 

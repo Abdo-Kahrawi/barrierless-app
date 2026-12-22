@@ -64,7 +64,7 @@ export class Everyday extends Rigged {
     const raw = {};
     model.traverse(n => { if (n.isBone) raw[n.name] = n; });
     const b = this.bones = {};
-    const map = { Head: 'Bip01_Head', neck_01: 'Bip01_Neck', spine_03: 'Bip01_Spine2', pelvis: 'Bip01_Pelvis', jaw: 'Bip01_MJaw',
+    const map = { Head: 'Bip01_Head', neck_01: 'Bip01_Neck', spine_03: 'Bip01_Spine2', pelvis: 'Bip01_Pelvis', spine_01: 'Bip01_Spine1', jaw: 'Bip01_MJaw',
       lidTop_l: 'Bip01_LEyeBlinkTop', lidTop_r: 'Bip01_REyeBlinkTop', lidBot_l: 'Bip01_LEyeBlinkBottom', lidBot_r: 'Bip01_REyeBlinkBottom' };
     for (const [s, S] of [['l', 'L'], ['r', 'R']]) Object.assign(map, {
       [`upperarm_${s}`]: `Bip01_${S}_UpperArm`, [`lowerarm_${s}`]: `Bip01_${S}_Forearm`, [`hand_${s}`]: `Bip01_${S}_Hand`,
@@ -129,6 +129,11 @@ export class Everyday extends Rigged {
     this.H = wp(b.Head).y - box.min.y + .12;
     this.eyeHeight = wp(b.Head).y - box.min.y + .09;
 
+    // the mouth and the front of the lips, in head-bone space, so they follow the head when it tilts
+    const head = b.Head, hw = wp(head);
+    this.mouthLocal = head.worldToLocal(hw.clone().add(new THREE.Vector3(0, .02, .09)));
+    this.lipsLocal = head.worldToLocal(hw.clone().add(new THREE.Vector3(0, .02, .114)));
+
     this.rest = {};
     for (const k of ['jaw', 'lidTop_l', 'lidTop_r', 'lidBot_l', 'lidBot_r']) if (b[k]) this.rest[k] = { q: b[k].quaternion.clone(), p: b[k].position.clone() };
 
@@ -187,8 +192,23 @@ export class Everyday extends Rigged {
     set('idle2', this.idleKey === 'idle2' ? this.weights.idle : 0);
     set('walk', this.weights.walk);
     set('talk', this.weights.talk);
-    if (this.actions.walk) this.actions.walk.timeScale = walking ? clamp(this.speed / 1.3, .6, 1.8) : 1;
+    // walkBack: stepping backwards (still facing the same way) plays the walk in reverse
+    if (this.actions.walk) this.actions.walk.timeScale = (walking ? clamp(this.speed / 1.3, .6, 1.8) : 1) * (this.walkBack ? -1 : 1);
+    if (this.leanBaseQ) this.bones.spine_01.quaternion.copy(this.leanBaseQ);   // in case no clip animates it
     this.mixer.update(dt);
+    // lean: the upper body tips forward (lean) and to its own left (leanSide, negative = right)
+    // from the lower back: hugs, la bise
+    this.leanCur = (this.leanCur || 0) + ((this.lean || 0) - (this.leanCur || 0)) * smooth(dt, 5);
+    this.leanSideCur = (this.leanSideCur || 0) + ((this.leanSide || 0) - (this.leanSideCur || 0)) * smooth(dt, 5);
+    if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002) && this.bones.spine_01) {
+      const sp = this.bones.spine_01;
+      (this.leanBaseQ ||= new THREE.Quaternion()).copy(sp.quaternion);
+      this.model.updateMatrixWorld(true);
+      sp.parent.getWorldQuaternion(_qa);
+      _qb.setFromAxisAngle(_a.set(1, 0, 0).applyQuaternion(this.group.quaternion), this.leanCur);
+      _qb.premultiply(_qc.setFromAxisAngle(_a.set(0, 0, 1).applyQuaternion(this.group.quaternion), -this.leanSideCur));
+      sp.quaternion.premultiply(_qc.copy(_qa).invert().multiply(_qb).multiply(_qa));
+    }
     this.model.updateMatrixWorld(true);
   }
 
@@ -254,10 +274,15 @@ export class Everyday extends Rigged {
     }
   }
 
-  // IK aims the grip point (the hand anchor), not the wrist: shift the target by last frame's wrist-to-grip offset.
+  mouthWorld() { return this.bones.Head.localToWorld(this.mouthLocal.clone()); }
+  lipsWorld() { return this.bones.Head.localToWorld(this.lipsLocal.clone()); }
+
+  // IK aims the grip point (the hand anchor), not the wrist: shift the target by the wrist-to-grip offset.
+  // The offset is the one from the end of last frame, after the wrist was turned: measured now it would come
+  // from the animation's hand pose, which the wrist solver replaces, and the grip would miss by up to 10 cm.
   solveArm(side, T, pole, w) {
     const anchor = this[`hand${side}`], wrist = this.bones[`hand_${side.toLowerCase()}`];
-    const off = anchor.getWorldPosition(_c).sub(wrist.getWorldPosition(_d));
+    const off = this.gripOff?.[side] || anchor.getWorldPosition(_c).sub(wrist.getWorldPosition(_d));
     super.solveArm(side, T.clone().sub(off), pole, w);
   }
 
@@ -265,8 +290,14 @@ export class Everyday extends Rigged {
   afterUpdate(dt, time) {
     this.updateHands(dt);
     const b = this.bones;
+    this.gripOff ||= { L: new THREE.Vector3(), R: new THREE.Vector3() };
+    for (const side of ['L', 'R'])
+      this[`hand${side}`].getWorldPosition(this.gripOff[side]).sub(b[`hand_${side.toLowerCase()}`].getWorldPosition(_d));
     if (b.jaw) {
-      const want = this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1)) : 0;
+      // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
+      const want = this.jawHold != null ? this.jawHold
+        : this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1))
+        : this.chewing ? .45 * Math.max(0, Math.sin(time * 9.4)) : 0;
       this.jawOpen += (want - this.jawOpen) * smooth(dt, 18);
       b.jaw.quaternion.copy(this.rest.jaw.q).multiply(_jawQ.setFromAxisAngle(JAW_AXIS, this.jawOpen * JAW_MAX));
     }

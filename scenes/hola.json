@@ -47,7 +47,7 @@
     ]},
     {"do": "say", "who": "pablo", "text": "¡Hola, Lucía!", "face": "lucia", "gesture": "wave", "label": {"target": "pablo", "word": "hola", "seconds": 2.6}},
     {"do": "say", "who": "lucia", "text": "¡Hola, Pablo! ¿Qué tal?", "face": "pablo", "gesture": "wave", "label": {"target": "lucia", "word": "¿qué tal?", "seconds": 2.6}},
-    {"do": "hug", "a": "pablo", "b": "lucia", "after": 0.95},
+    {"do": "hug", "a": "pablo", "b": "lucia"},
     {"do": "say", "who": "pablo", "text": "Bien, gracias. ¿Y tú?", "gesture": "nod", "label": {"target": "pablo", "word": "bien, gracias", "seconds": 2.6}},
     {"do": "say", "who": "lucia", "text": "Muy bien.", "gesture": "thumbsUp"},
     {"do": "say", "who": "lucia", "text": "Hola. Me llamo Lucía.", "face": "marta", "gesture": "pointSelf", "label": {"target": "lucia", "word": "me llamo", "seconds": 2.6}},

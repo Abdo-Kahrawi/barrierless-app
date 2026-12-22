@@ -101,6 +101,7 @@ export class Ambience {
     src.start(t, Math.random()); src.stop(t + dur);
   }
 
+  kiss() { this.burst(3200, 1.4, .06, .12); }   // a soft air kiss (la bise)
   crunch(v = 1) { this.burst(1900, .9, .12, .5 * v); setTimeout(() => this.burst(2400, .9, .08, .35 * v), 70); }
   pluck() { this.burst(900, 2, .08, .4); }
   thud() {

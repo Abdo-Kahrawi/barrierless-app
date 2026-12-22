@@ -120,6 +120,7 @@ export class Rigged extends Actor {
     const f = _v1.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     return p.addScaledVector(f, .09).add(_v2.set(0, .02, 0));
   }
+  lipsWorld() { return this.mouthWorld().addScaledVector(this.headForward(), .024); }
   shoulderWorld(side = 'R') { return this.bones[`upperarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3()); }
   handWorld(side = 'R') { return this[`hand${side}`].getWorldPosition(new THREE.Vector3()); }
 
