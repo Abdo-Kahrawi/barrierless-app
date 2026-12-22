@@ -16,10 +16,13 @@
   "steps": [
     {"do": "wait", "seconds": 1.2},
     {"do": "say", "who": "carmen", "text": "¡Buenos días! ☀️", "face": "you", "gesture": "wave", "label": {"target": "carmen", "word": "buenos días ☀️", "seconds": 3}},
-    {"do": "parallel", "steps": [
-      {"do": "say", "who": "antonio", "text": "Buenos días.", "face": "you", "gesture": "nod"},
-      {"do": "gesture", "who": "diego", "name": "wave", "seconds": 1.2, "delay": 0.4}
-    ]},
+    {"do": "say", "who": "antonio", "text": "Buenos días.", "face": "you", "gesture": "nod"},
+    {"do": "ask", "who": "diego", "gesture": "wave", "text": "¡Buenos días! 👋", "retryText": "¿Buenos días? ☀️", "label": {"target": "diego", "word": "buenos días ☀️", "seconds": 3}, "retries": 1, "record": "you saying buenos días",
+      "branches": {
+        "hello": {"match": ["buenos", "días", "buen", "día", "hola", "bueno"], "steps": [
+          {"do": "say", "who": "carmen", "text": "¡Muy bien! 😊", "face": "you", "gesture": "nod"}
+        ]}
+      }, "fallback": "hello"},
     {"do": "say", "who": "carmen", "text": "¡A desayunar! 🍽️", "face": "you", "label": {"target": "table", "word": "desayunar 🍽️", "seconds": 3}},
 
     {"do": "taste", "who": "diego", "object": "churro", "dip": "chocolate", "bites": 1, "keep": true},
@@ -30,7 +33,7 @@
 
     {"do": "say", "who": "diego", "text": "Mamá, ¿y tú? ¿Qué comes?", "face": "carmen", "label": {"target": "diego", "word": "¿qué comes?", "seconds": 3}},
     {"do": "say", "who": "carmen", "text": "Yo como una tostada 🍞 con tomate 🍅.", "face": "diego", "label": {"target": "tostada", "word": "una tostada 🍞", "seconds": 3.5}},
-    {"do": "taste", "who": "carmen", "object": "tostada", "bites": 1},
+    {"do": "taste", "who": "carmen", "object": "tostada", "bites": 2, "show": 1.6},
     {"do": "say", "who": "carmen", "text": "¡Uf! Está muy salada 🧂.", "face": "antonio", "gesture": "shake", "label": {"target": "sal", "word": "salada 🧂", "seconds": 3.5}},
     {"do": "say", "who": "antonio", "text": "¡Ja, ja! ¡Mucha sal! 🧂", "face": "carmen", "gesture": "laugh", "label": {"target": "sal", "word": "la sal 🧂", "seconds": 3}},
 
@@ -59,11 +62,11 @@
 
     {"do": "ask", "who": "antonio", "text": "¿Y qué bebes? 🥤", "retryText": "¿Zumo 🍊, café ☕ o chocolate 🍫?", "label": {"target": "antonio", "word": "¿qué bebes? 🥤", "seconds": 4}, "retries": 1, "record": "what you drink",
       "branches": {
-        "zumo": {"match": ["zumo", "naranja", "juice", "orange"], "steps": [
+        "zumo": {"match": ["zumo", "naranja", "bebo", "juice", "orange"], "steps": [
           {"do": "say", "who": "diego", "text": "¡Zumo de naranja 🍊! Está frío 🧊.", "face": "you", "gesture": "thumbsUp", "label": {"target": "zumo2", "word": "el zumo 🍊", "seconds": 3.5}},
           {"do": "youDrink", "object": "zumo2", "sips": 2}
         ]},
-        "cafe": {"match": ["café", "cafe", "coffee", "cafecito"], "steps": [
+        "cafe": {"match": ["café", "coffee", "cafecito"], "steps": [
           {"do": "say", "who": "antonio", "text": "¿Café? ¡Muy bien! ☕", "face": "you", "gesture": "nod"},
           {"do": "pass", "who": "antonio", "object": "cafe2", "place": [0.5, -0.1]},
           {"do": "say", "who": "antonio", "text": "¡Cuidado! Está muy caliente 🔥.", "face": "you", "gesture": "palmNo", "label": {"target": "cafe2", "word": "caliente 🔥", "seconds": 3.5}},
@@ -79,7 +82,7 @@
 
     {"do": "ask", "who": "carmen", "text": "¿Está rico? 😋", "retryText": "¿Rico 😋? ¿Sí o no?", "label": {"target": "carmen", "word": "rico 😋", "seconds": 4}, "retries": 1, "record": "you saying rico",
       "branches": {
-        "yes": {"match": ["sí", "si", "rico", "rica", "mmm", "bueno", "delicioso", "yes", "muy"], "steps": [
+        "yes": {"match": ["sí", "rico", "rica", "mmm", "bueno", "buena", "delicioso", "yes", "muy"], "steps": [
           {"do": "say", "who": "carmen", "text": "¡Qué bien! 😊", "face": "you", "gesture": "thumbsUp"},
           {"do": "say", "who": "antonio", "text": "¡Que aproveche! 🍽️", "face": "you", "gesture": "nod", "label": {"target": "antonio", "word": "¡que aproveche!", "seconds": 3.5}}
         ]},

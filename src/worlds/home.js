@@ -169,7 +169,7 @@ export function buildHome(scene) {
   // ---- breakfast: each dish is an object the scene can name
   const ceramic = std('#fbf8f1', { roughness: .25 });
   const plate = (x, zz) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.115, .09, .018, 28), ceramic); p.position.set(x, top + .009, zz); shadows(p); scene.add(p); return p; };
-  const cup = (name, x, zz, liquid, { mug = false } = {}) => {
+  const cup = (name, x, zz, liquid, { mug = false, ry = 0 } = {}) => {
     const g = new THREE.Group();
     const h = mug ? .095 : .075, rad = mug ? .042 : .04;
     const body = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * .82, h, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#fbf8f1', roughness: .25, side: THREE.DoubleSide }));
@@ -178,10 +178,10 @@ export function buildHome(scene) {
     const surf = new THREE.Mesh(new THREE.CircleGeometry(rad * .96, 24), std(liquid, { roughness: .15 })); surf.rotation.x = -Math.PI / 2; surf.position.y = h * .82; g.add(surf);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(.022, .006, 6, 14, Math.PI), ceramic); handle.position.set(rad + .002, h * .52, 0); handle.rotation.z = -Math.PI / 2; g.add(handle);
     if (!mug) { const sau = new THREE.Mesh(new THREE.CylinderGeometry(.07, .06, .008, 24), ceramic); sau.position.set(x, top + .004, zz); shadows(sau); scene.add(sau); }
-    g.position.set(x, top + (mug ? 0 : .008), zz); shadows(g); scene.add(g);
+    g.position.set(x, top + (mug ? 0 : .008), zz); g.rotation.y = ry; shadows(g); scene.add(g);
     // the level (1 full .. 0 empty): the surface sinks and narrows with the cup's taper
     const setLevel = f => { f = Math.max(0, Math.min(1, f)); g.userData.level = f; const y = h * (.1 + .72 * f); surf.position.y = y; surf.scale.setScalar((.82 + .18 * y / h) * .97 / .96); };
-    g.userData = { kind: 'cup', height: h, radius: rad, surf, level: 1, setLevel };
+    g.userData = { kind: 'cup', height: h, radius: rad, surf, level: 1, setLevel, handle: new THREE.Vector3(rad + .02, h * .5, 0) };
     objects[name] = g; return g;
   };
   const glass = (name, x, zz, juice) => {
@@ -271,8 +271,8 @@ export function buildHome(scene) {
     g.position.set(x, top + .028, zz); g.rotation.y = ry; shadows(g); scene.add(g);
     const ud = g.userData = { kind: 'flat', radius: .04, half: TW / 2, biteAt: new THREE.Vector3(-TW / 2, 0, 0), bites: 0 };
     ud.bite = () => {
-      const k = ud.bites++, rr = .021;
-      const c = new THREE.Vector2(ud.biteAt.x - .006, -ud.biteAt.z + (k % 2 ? .012 : -.008));
+      const k = ud.bites++, rr = .026;
+      const c = new THREE.Vector2(ud.biteAt.x - .003, -ud.biteAt.z + (k % 2 ? .012 : -.008));
       bites.push(c); poly = cutBite(poly, c, rr); build();
       // the next bite starts at the deepest point of this one
       ud.biteAt = new THREE.Vector3(c.x + rr * .85, 0, -(c.y * .4));
@@ -300,13 +300,13 @@ export function buildHome(scene) {
   plate(.12, .06);
   churro('churro2', .12, top + .052, .06, .1); churro(null, .15, top + .03, .09, -.2); churro(null, .08, top + .03, .02, .5); churro(null, .17, top + .03, .02, .9);
   // the mother: toast with tomato and olive oil (salt at hand); the father: coffee; the learner: juice
-  toast('tostada', -.3, .24);
+  toast('tostada', -.3, .24, Math.PI);
   // for the learner, if they ask: toast (Carmen hands it over), hot chocolate (Carmen), a coffee (Antonio)
-  plate(.13, .33).scale.set(.75, 1, .75);
-  toast('tostada2', .13, .33, .15);
-  cup('chocolate2', -.04, .19, '#4a2412', { mug: true });
+  plate(.2, .3).scale.set(.75, 1, .75);
+  toast('tostada2', .2, .3, .15);
+  cup('chocolate2', 0, .37, '#4a2412', { mug: true });
   cup('cafe2', -.04, -.1, '#2a160c');
-  cup('cafe', .08, -.3, '#2a160c');
+  cup('cafe', .08, -.3, '#2a160c', { ry: Math.PI * .75 });
   glass('zumo2', .62, -.24, '#f39c12');
   // salt, sugar, a basket of bread, a jug of juice
   const salt = new THREE.Group();
@@ -314,9 +314,9 @@ export function buildHome(scene) {
   const sw = new THREE.Mesh(new THREE.CylinderGeometry(.016, .018, .045, 12), std('#ffffff', { roughness: .9 })); sw.position.y = .024; salt.add(sw);
   const sc = new THREE.Mesh(new THREE.SphereGeometry(.019, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), std('#c9ccd0', { metalness: .9, roughness: .3 })); sc.position.y = .07; salt.add(sc);
   salt.position.set(-.12, top, .37); shadows(salt); scene.add(salt); objects.sal = salt;
-  const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.3, top + .03, -.12); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
-  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.55, top + .035, .3); shadows(basket); scene.add(basket);
-  const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.55, top + .06, .3); shadows(loaf); scene.add(loaf); objects.pan = loaf;
+  const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.42, top + .03, -.08); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.25, top + .035, -.3); shadows(basket); scene.add(basket);
+  const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.25, top + .06, -.3); shadows(loaf); scene.add(loaf); objects.pan = loaf;
   const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(.42, top + .1, .36); scene.add(jug);
   const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(.42, top + .07, .36); scene.add(jj);
   objects.naranjas = bowl;

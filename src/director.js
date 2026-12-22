@@ -444,11 +444,17 @@ export class Director {
   // edge, thumb on top and fingers under it, the palm facing into the slice.
   holdOf(o, a) {
     const V = THREE.Vector3;
-    if (o.userData.kind === 'cup') {                                   // round the side nearest the person, half way up
+    if (o.userData.kind === 'cup') {
       const { height: h = .09, radius: rad = .04 } = o.userData;
-      const c = o.getWorldPosition(new V()), dir = a.group.position.clone().sub(c).setY(0).normalize();
+      const axis = () => o.localToWorld(new V(0, h * .5, 0));
+      if (o.userData.handle) {                                         // fingers through the handle, palm toward the cup
+        const grip = o.userData.handle.clone();
+        return { grip, shape: 'pinch', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
+      }
+      // a glass: round its side facing the right hand, half way up
+      const c = o.getWorldPosition(new V()), dir = a.shoulderWorld('R').sub(c).setY(0).normalize();
       const grip = o.worldToLocal(c.clone().addScaledVector(dir, rad + .012)).setY(h * .45);
-      return { grip, shape: 'grip', palm: () => o.getWorldPosition(new V()).sub(o.localToWorld(grip.clone())).setY(0).normalize() };
+      return { grip, shape: 'grip', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
     }
     if (o.userData.kind === 'flat') {
       const half = o.userData.half || .055;
@@ -490,9 +496,8 @@ export class Director {
     const { height: h = .09, radius: rad = .04 } = o.userData;
     const home = o.position.clone(), homeQ = o.quaternion.clone();
     // hold it round the near side, half way up
-    const near = () => { const f = this.faceFrame(a).fwd; return o.worldToLocal(o.getWorldPosition(new V()).addScaledVector(f, -(rad + .012))).setY(h * .45); };
-    const grip = near();
-    await this.takeHold(a, o, grip, () => this.faceFrame(a).fwd.clone().negate().multiplyScalar(-1).applyAxisAngle(new V(0, 1, 0), 0).multiplyScalar(1));
+    const hold = this.holdOf(o, a);
+    await this.takeHold(a, o, hold.grip, hold.palm, hold.shape);
     a.lean = .05;
     const F = () => this.faceFrame(a);
     // the cup's pose along the way: p = rim point that touches the lip, tilt = how far it is tipped
@@ -609,6 +614,14 @@ export class Director {
       a.look = null;
       setTimeout(() => { a.chewing = false; }, 1800);
       return;
+    }
+    if (s.show) {                                                      // lower it and hold it a moment: the bite shows
+      const show = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .2).addScaledVector(f.up, -.22).addScaledVector(f.side, .06); };
+      const showDir = () => { const f = F(); return f.fwd.clone().addScaledVector(f.side, .5).addScaledVector(f.up, -.15); };
+      await path(.6, ready, show, outDir, showDir);
+      a.look = () => biteNow();
+      await this.wait(s.show);
+      await path(.5, show, ready, showDir, outDir);
     }
     const pr = ready(), dr = outDir();
     const homeP = home.clone(), mid = () => homeP.clone().add(new V(0, .08, 0));
@@ -1058,19 +1071,79 @@ export class Director {
         label: i === 0 ? s.label : null, gesture: i === 0 ? s.gesture : s.retryGesture, after: .1 });
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
       this.lastHeard = heard;
-      const branch = this.match(heard, s.branches);
-      this.ui.heard(heard.text, !!branch);
+      const hit = this.matchInfo(heard, s.branches), branch = hit?.branch;
+      this.ui.heard(hit ? hit.fixed : heard.text, !!branch);
       if (branch) { await this.wait(.6); return this.run(branch.steps); }
       await this.wait(.6);
     }
     if (s.fallback) return this.run(s.branches[s.fallback].steps);
   }
 
-  match(heard, branches) {
-    const text = [heard.text, ...heard.alts].join(' | ').toLowerCase();
-    for (const b of Object.values(branches)) {
-      // letter-aware word boundaries, so accented words like "ça" match too
-      if (b.match.some(w => new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u').test(text))) return b;
+  // Which branch did the learner's answer pick? Speech recognition often spells a word the way it
+  // sounds ("sumo" for "zumo", "vien" for "bien", "ola" for "hola"), so answers are compared in three
+  // passes, the first that finds something winning: exact words, then words that sound the same in the
+  // scene's language, then words one small slip away (two for long words). Returns the branch and, if
+  // the match was not exact, the transcript with the word set right (to show the learner).
+  match(heard, branches) { return this.matchInfo(heard, branches)?.branch || null; }
+  matchInfo(heard, branches) {
+    const texts = [heard.text, ...(heard.alts || [])].filter(Boolean);
+    const es = (this.voice.lang || '').startsWith('es');
+    const fold = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const sound = t => {
+      let x = fold(t);
+      if (es) x = x.replace(/ch/g, '1').replace(/ll/g, 'y').replace(/qu(?=[ei])/g, 'k').replace(/c(?=[ei])/g, 's').replace(/z/g, 's')
+        .replace(/c/g, 'k').replace(/v/g, 'b').replace(/h/g, '').replace(/y\b/g, 'i').replace(/1/g, 'ch');
+      return x.replace(/(\p{L})\1+/gu, '$1');
+    };
+    const lev = (a, b) => {
+      const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        let prev = d[0]; d[0] = i;
+        for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+      }
+      return d[b.length];
+    };
+    const has = (hay, w) => (' ' + hay + ' ').includes(' ' + w + ' ');
+    const passes = [
+      { f: fold, test: (t, w) => has(t, w) },
+      { f: sound, test: (t, w) => has(t, w) },
+      { f: sound, test: (t, w) => { const n = w.split(' ').length, ws = t.split(' ');
+          if (w.length < 4) return false;
+          for (let i = 0; i + n <= ws.length; i++) { const g = ws.slice(i, i + n).join(' '); if (lev(g, w) <= (w.length >= 7 ? 2 : 1)) return g; }
+          return false; } },
+    ];
+    for (const [k, pass] of passes.entries()) {
+      for (const text of texts) {
+        const t = pass.f(text);
+        for (const branch of Object.values(branches)) {
+          for (const w of branch.match) {
+            if (!pass.test(t, pass.f(w))) continue;
+            // show the learner their answer with the word they meant, written properly
+            let fixed = heard.text || text;
+            // of the answer's spellings that sound alike, the accented one is the right one to show
+            const best = w => branch.match.find(m => sound(m) === sound(w) && /[^\x00-\x7f]/.test(m)) || w;
+            if (k > 0) {
+              const words = fixed.split(/\s+/), n = w.split(' ').length;
+              for (let i = 0; i + n <= words.length; i++) {
+                const g = words.slice(i, i + n).join(' ');
+                if (pass.f(g) && (k === 1 ? pass.f(g) === pass.f(w) : lev(pass.f(g), pass.f(w)) <= (w.length >= 7 ? 2 : 1))) {
+                  const lead = g.match(/^[^\p{L}\p{N}]*/u)[0], tail = g.match(/[^\p{L}\p{N}]*$/u)[0];
+                  words.splice(i, n, lead + best(w) + tail); break;
+                }
+              }
+              fixed = words.join(' ');
+            }
+            // and any other word of this answer that only sounds like one of its words
+            fixed = fixed.split(/\s+/).map(g => {
+              const core = g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); if (!core) return g;
+              if (branch.match.some(m => m.toLowerCase() === core)) return g;
+              let m = branch.match.find(m => !m.includes(' ') && sound(m) === sound(g)); if (m) m = best(m);
+              return m && m.toLowerCase() !== core ? g.match(/^[^\p{L}\p{N}]*/u)[0] + m + g.match(/[^\p{L}\p{N}]*$/u)[0] : g;
+            }).join(' ');
+            return { branch, fixed };
+          }
+        }
+      }
     }
     return null;
   }
