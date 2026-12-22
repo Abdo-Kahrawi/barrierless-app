@@ -117,6 +117,7 @@ export class Director {
 
   // ---------- helpers ----------
   faceTo(actor, target) {
+    if (actor.seated) return;                 // sitting at the table: they turn their head, not the chair
     const p = this.pos(target), g = actor.group.position;
     actor.faceYaw(Math.atan2(p.x - g.x, p.z - g.z));
   }
@@ -417,6 +418,193 @@ export class Director {
     a.chewing = false;
   }
 
+  // ---- at the table. The food (or cup) leads and the hand follows it exactly, so the two never
+  // drift apart; the object's own path (lift, tilt, to the lips, back down) is what we animate.
+
+  // A point in front of a seated person's mouth, and "forward" for their face (level).
+  faceFrame(a) {
+    const V = THREE.Vector3;
+    const lips = a.lipsWorld(), fwd = lips.clone().sub(a.mouthWorld()).setY(0).normalize();
+    return { lips, fwd, up: new V(0, 1, 0), side: new V().crossVectors(new V(0, 1, 0), fwd).normalize() };
+  }
+
+  // Reach for an object on the table and take hold of it at `grip` (a point in the object's own space).
+  async takeHold(a, o, grip, palm) {
+    const V = THREE.Vector3;
+    a.look = () => o.getWorldPosition(new V());
+    a.lean = .18;
+    a.setIK('R', () => o.localToWorld(grip.clone()), [-.6, -1, -.1]);
+    a.handPose.R = 'open';
+    if (a.palm) a.palm.R = palm;
+    await this.wait(.8);
+    a.handPose.R = 'grip';
+    await this.wait(.2);
+  }
+  // Put it back where it was, let go, sit back.
+  async putBack(a, o, home, homeQ, seconds = .7) {
+    const from = o.position.clone(), fromQ = o.quaternion.clone();
+    await this.tween(seconds, k => { o.position.lerpVectors(from, home, k); o.quaternion.slerpQuaternions(fromQ, homeQ, k); });
+    this.audio.clink?.();
+    a.handPose.R = 'open';
+    await this.wait(.15);
+    a.release('R'); a.lean = 0;
+    a.look = null;
+  }
+
+  // Drink from a cup or glass: lift it, bring it to the lips, tip it, sip, lower it.
+  // s.sips (default 1); s.hot: the first sip is cut short ("¡caliente!"); s.putBack (default true)
+  async do_drink(s) {
+    const V = THREE.Vector3, Q = THREE.Quaternion;
+    const a = this.actors[s.who], o = this.world.objects[s.object];
+    const { height: h = .09, radius: rad = .04 } = o.userData;
+    const home = o.position.clone(), homeQ = o.quaternion.clone();
+    // hold it round the near side, half way up
+    const near = () => { const f = this.faceFrame(a).fwd; return o.worldToLocal(o.getWorldPosition(new V()).addScaledVector(f, -(rad + .012))).setY(h * .45); };
+    const grip = near();
+    await this.takeHold(a, o, grip, () => this.faceFrame(a).fwd.clone().negate().multiplyScalar(-1).applyAxisAngle(new V(0, 1, 0), 0).multiplyScalar(1));
+    a.lean = .05;
+    const F = () => this.faceFrame(a);
+    // the cup's pose along the way: p = rim point that touches the lip, tilt = how far it is tipped
+    const pose = (p, tilt) => {
+      const f = F();
+      const axis = f.side.clone();                                    // tip the top toward the face
+      const q = new Q().setFromAxisAngle(axis, -tilt).multiply(homeQ);
+      o.quaternion.copy(q);
+      // place the cup so its rim on the face side sits at p
+      const rimLocal = new V(0, h, 0).addScaledVector(o.worldToLocal(o.getWorldPosition(new V()).add(f.fwd.clone().negate())).setY(0).normalize(), rad);
+      const rimNow = o.localToWorld(rimLocal.clone());
+      o.position.add(p.clone().sub(rimNow));
+    };
+    const start = o.getWorldPosition(new V()).add(new V(0, h, 0));
+    const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .12).addScaledVector(f.up, -.09); };
+    const lip = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .012).addScaledVector(f.up, -.012); };
+    await this.tween(.7, k => pose(start.clone().lerp(ready(), k).add(new V(0, Math.sin(k * Math.PI) * .04, 0)), .1 * k));
+    a.look = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .6).addScaledVector(f.up, -.1); };
+    const sips = s.sips || 1;
+    for (let i = 0; i < sips; i++) {
+      const hot = s.hot && i === 0;
+      a.jawHold = .35;
+      await this.tween(.45, k => pose(ready().lerp(lip(), k), .1 + (hot ? .35 : .75) * k));
+      if (hot) {                                                       // too hot: pull back at once
+        await this.wait(.12);
+        a.jawHold = null;
+        await this.tween(.25, k => pose(lip().lerp(ready(), k), .45 - .35 * k));
+        await this.wait(.4);
+        continue;
+      }
+      this.audio.sip?.();
+      if (o.userData.juice) o.userData.juice.scale.y = Math.max(.35, o.userData.juice.scale.y - .2);
+      await this.wait(.7);
+      a.jawHold = null;
+      await this.tween(.45, k => pose(lip().lerp(ready(), k), .85 - .75 * k));
+      await this.wait(.35);
+    }
+    if (s.putBack === false) return;
+    const back = ready();
+    await this.tween(.6, k => pose(back.clone().lerp(start, k), .1 * (1 - k)));
+    await this.putBack(a, o, home, homeQ, .2);
+  }
+
+  // Eat something held in the fingers (a churro, a piece of toast): pick it up by one end, bring the
+  // other end to the mouth, bite, chew. s.dip: dip the end in a cup first (churros in chocolate).
+  // s.bites (default 1). s.keep: keep holding it afterwards instead of putting it back.
+  async do_taste(s) {
+    const V = THREE.Vector3, Q = THREE.Quaternion;
+    const a = this.actors[s.who], o = this.world.objects[s.object];
+    const half = o.userData.kind === 'stick' ? .075 : .055;          // object's long axis is its local x
+    const gripL = new V(half * .75, 0, 0), biteL = new V(-half, 0, 0);
+    const home = o.position.clone(), homeQ = o.quaternion.clone();
+    if (!o.userData.held) {
+      await this.takeHold(a, o, gripL, () => new V(0, -1, 0));
+      o.userData.held = true;
+    }
+    a.lean = .05;
+    const F = () => this.faceFrame(a);
+    // pose: the bite end at p, the object pointing from p back toward the hand along `dir`
+    const pose = (p, dir) => {
+      o.quaternion.copy(new Q().setFromUnitVectors(new V(1, 0, 0), dir.clone().normalize()));
+      o.position.copy(p).sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion));
+    };
+    const biteNow = () => o.localToWorld(biteL.clone());
+    const dirNow = () => o.localToWorld(gripL.clone()).sub(biteNow()).normalize();
+    const outDir = () => { const f = F(); return f.fwd.clone().multiplyScalar(.75).addScaledVector(f.up, -.55).addScaledVector(f.side, .25); };
+    const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .13).addScaledVector(f.up, -.07); };
+    const bite = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, -.004).addScaledVector(f.up, -.012); };
+    const path = async (seconds, from, to, d0, d1) => this.tween(seconds, k => pose(from().clone().lerp(to(), k), d0().clone().lerp(d1(), k)));
+    const p0 = biteNow(), dd0 = dirNow();
+    if (s.dip) {                                                       // into the cup and out again
+      const cup = this.world.objects[s.dip], ch = cup.userData.height || .09;
+      const inCup = () => cup.getWorldPosition(new V()).add(new V(0, ch * .55, 0));
+      const down = () => new V(.25, 1, 0).normalize();
+      a.look = inCup;
+      await path(.6, () => p0, () => inCup().add(new V(0, .07, 0)), () => dd0, down);
+      await path(.35, () => inCup().add(new V(0, .07, 0)), inCup, down, down);
+      if (!o.userData.dipped) {                                        // a chocolate-coated tip
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(.0125, .0125, .045, 12), new THREE.MeshStandardMaterial({ color: '#3a1a0c', roughness: .25 }));
+        tip.rotation.z = Math.PI / 2; tip.position.copy(biteL).add(new V(.02, 0, 0)); o.add(tip); o.userData.dipped = tip;
+      }
+      await this.wait(.35);
+      const p1 = biteNow(), dd1 = dirNow();
+      await path(.7, () => p1, ready, () => dd1, outDir);
+    } else {
+      await path(.7, () => p0, ready, () => dd0, outDir);
+    }
+    a.look = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .6).addScaledVector(f.up, -.12); };
+    for (let i = 0; i < (s.bites || 1); i++) {
+      a.chewing = false;
+      a.jawHold = 1.4;
+      await path(.45, ready, bite, outDir, outDir);
+      a.jawHold = .5;
+      this.audio.crunch(.7);
+      await this.wait(.2);
+      // the bitten end is gone: shorten it from that end (the hand end stays put)
+      const g0 = o.localToWorld(gripL.clone());
+      o.scale.x *= .78;
+      if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
+      o.position.add(g0.sub(o.localToWorld(gripL.clone())));
+      a.jawHold = null; a.chewing = true;
+      await path(.4, bite, ready, outDir, outDir);
+      await this.wait(i < (s.bites || 1) - 1 ? 1.3 : .4);
+    }
+    if (s.keep) {                                                      // keep it in hand, lowered
+      const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .22).addScaledVector(f.up, -.3); };
+      await path(.6, ready, low, outDir, () => F().fwd.clone().addScaledVector(F().up, -.3));
+      a.look = null;
+      setTimeout(() => { a.chewing = false; }, 1800);
+      return;
+    }
+    const pr = ready(), dr = outDir();
+    const homeP = home.clone(), mid = () => homeP.clone().add(new V(0, .08, 0));
+    // back onto the plate, flat
+    await this.tween(.7, k => {
+      o.position.lerpVectors(pr.clone().sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion)), mid(), k);
+      o.quaternion.slerpQuaternions(new Q().setFromUnitVectors(new V(1, 0, 0), dr), homeQ, k);
+    });
+    o.userData.held = false;
+    await this.putBack(a, o, homeP, homeQ, .25);
+    a.chewing = true;
+    setTimeout(() => { a.chewing = false; }, 1600);
+  }
+
+  // Pass something across the table to the learner (it ends up in front of the camera).
+  async do_pass(s) {
+    const V = THREE.Vector3;
+    const a = this.actors[s.who], o = this.world.objects[s.object];
+    const half = o.userData.kind === 'stick' ? .075 : .055;
+    if (!o.userData.held) await this.takeHold(a, o, new V(half * .75, 0, 0), () => new V(0, -1, 0));
+    a.lean = .3;
+    a.look = () => this.pos('you');
+    const from = o.position.clone(), fromQ = o.quaternion.clone();
+    const to = () => { const c = this.pos('you'); const p = a.shoulderWorld('R'); return p.lerp(c, .55).add(new V(0, -.25, 0)); };
+    await this.tween(.9, k => o.position.lerpVectors(from, to(), k));
+    await this.wait(.4);
+    a.handPose.R = 'open';
+    o.userData.held = false;
+    await this.do_give({ object: s.object });
+    a.release('R'); a.lean = 0;
+    a.look = null;
+  }
+
   async do_offer(s) {
     const a = this.actors[s.who], to = s.to || 'you';
     a.offerTo = to;
@@ -510,7 +698,8 @@ export class Director {
     let t0 = this.time;
     const meet = () => {
       const m = a.shoulderWorld('R').add(b.shoulderWorld('R')).multiplyScalar(.5);
-      m.y -= .42 + Math.sin((this.time - t0) * 13) * .03 * (this.time - t0 > .6 && this.time - t0 < 1.9 ? 1 : 0);
+      const t = this.time - t0, ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      m.y -= .42 + Math.sin(t * 13) * .03 * ss((t - .6) / .25) * ss((1.9 - t) / .25);   // the pump eases in and out
       return m;
     };
     const leftOf = p => new V(1, 0, 0).applyQuaternion(p.group.quaternion);

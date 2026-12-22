@@ -73,6 +73,7 @@ export class Voice {
   // take a volume when a line starts, so it fades line by line. Too far to hear: the line passes
   // in silence (their mouths still move). Returns at once if a main line is playing.
   speakBg(text, cfg, volume) {
+    text = speakable(text);
     if (this.mainBusy) return Promise.resolve(false);
     const silent = () => new Promise(r => setTimeout(() => r(true), 900 + text.length * 60));
     const v0 = volume();
@@ -106,6 +107,8 @@ export class Voice {
   }
 
   speakNow(text, cfg = {}) {
+    // emoji are for the eyes (🧂 next to "salado"): the voice never reads them out
+    text = speakable(text);
     const clip = this.clips?.[`${cfg.who}|${text}`];
     if (clip) return this.playClip(clip);
     return new Promise(resolve => {
@@ -185,4 +188,9 @@ export class Voice {
       rec.start();
     });
   }
+}
+
+// Text as it should be spoken: without emoji (and their joiners and variation selectors).
+export function speakable(text) {
+  return text.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F]/gu, '').replace(/\s+([!?.,…])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 }

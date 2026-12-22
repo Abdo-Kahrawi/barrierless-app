@@ -23,6 +23,22 @@ const tex = url => {
 
 const P = './assets/people/';
 const smooth = (dt, rate) => 1 - Math.exp(-dt * rate);
+// Eases o[k] toward goal like a critically damped spring: it starts and stops gently (no kick on
+// the first frame, as plain exponential easing has), never overshoots, and stays stable for long frames.
+// the same for a vector (velocity kept on the vector itself)
+const springV = (x, goal, dt, w) => {
+  const v = x.v ||= new THREE.Vector3();
+  const det = 1 + 2 * w * dt + w * w * dt * dt;
+  v.addScaledVector(_sv.copy(goal).sub(x), dt * w * w).divideScalar(det);
+  x.addScaledVector(v, dt);
+};
+const _sv = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
+const spring = (o, k, goal, dt, w) => {
+  const v = o[k + 'V'] || 0, x = o[k];
+  const nv = (v + dt * w * w * (goal - x)) / (1 + 2 * w * dt + w * w * dt * dt);
+  o[k + 'V'] = nv; o[k] = x + dt * nv;
+  if (Math.abs(o[k] - goal) < 1e-4 && Math.abs(nv) < 1e-3) { o[k] = goal; o[k + 'V'] = 0; }
+};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 export const smoothK = (dt, rate) => 1 - Math.exp(-dt * rate);
@@ -175,17 +191,41 @@ export class Rigged extends Actor {
     // head look (plus gesture head motion)
     this.updateLook(dt, pose);
 
-    // arms: gesture > IK
+    // arms: gesture > IK. The hand never jumps: a new reach starts from where the hand is, and when
+    // nothing is wanted any more the arm keeps its last target while the weight fades out.
+    this.ikT ||= {}; this.ikP ||= {};
     for (const side of ['R', 'L']) {
       const gArm = pose?.arms?.[side];
       const want = gArm ? pose.w : (this.ik[side] ? 1 : 0);
-      this.ikW[side] += (want - this.ikW[side]) * smooth(dt, 7);
-      if (this.ikW[side] < .01) continue;
-      let target, pole;
+      spring(this.ikW, side, want, dt, 10);
+      if (this.ikW[side] < .001) { this.ikT[side] = null; continue; }
+      let target = null, pole = null;
       if (gArm) { target = this.group.localToWorld(_v3.set(...gArm.at)); pole = gArm.pole; }
       else if (this.ik[side]) { target = this.ik[side].fn(); pole = this.ik[side].pole; }
-      else continue;
-      this.solveArm(side, target, pole, Math.min(1, this.ikW[side]));
+      const sx = side === 'R' ? -1 : 1;
+      // The hand follows a target that moves smoothly exactly (carrying a cup to the lips), but when
+      // the target jumps (a new reach, a gesture ending) the jump goes into an offset that eases
+      // back to zero, so the hand travels there instead of teleporting.
+      let T = this.ikT[side];
+      const L = target && target.x === target.x ? this.group.worldToLocal(target.clone()) : null;
+      if (!T) {                                             // start from the hand's current place
+        const hand = this.group.worldToLocal((this[`hand${side}`] || this.bones[`hand_${side.toLowerCase()}`]).getWorldPosition(new THREE.Vector3()));
+        T = this.ikT[side] = { raw: (L || hand).clone(), off: hand.clone().sub(L || hand) };
+        T.off.v = new THREE.Vector3();
+        this.ikP[side] = (pole ? pole.clone() : new THREE.Vector3(sx * .4, -1, -.3));
+      }
+      if (L) {
+        // where the target would be if it kept moving as it was: a big miss means it jumped
+        T.vel ||= new THREE.Vector3();
+        const pred = _v5.copy(T.raw).addScaledVector(T.vel, dt);
+        const miss = _v6.copy(L).sub(pred);
+        if (miss.length() > .005 + 8 * dt * dt) { T.off.sub(miss); T.vel.multiplyScalar(.5); }   // a jump, not motion
+        else if (dt > 0) T.vel.copy(L).sub(T.raw).divideScalar(dt);
+        T.raw.copy(L);
+        springV(this.ikP[side], pole || _v4.set(sx * .4, -1, -.3), dt, 8);
+      }
+      springV(T.off, _v4.set(0, 0, 0), dt, 11);
+      this.solveArm(side, this.group.localToWorld(T.raw.clone().add(T.off)), this.ikP[side], Math.min(1, this.ikW[side]));
     }
     this.afterUpdate?.(dt, time);
   }
@@ -236,10 +276,15 @@ export class Rigged extends Actor {
       desired.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).applyQuaternion(bodyQ);
       want = 1;
     }
-    this.lookW += (want - this.lookW) * smooth(dt, 4);
-    this.lookDir.lerp(desired, smooth(dt, 6)).normalize();
-    if (this.lookW > .01) {
+    spring(this, 'lookW', want, dt, 6);
+    springV(this.lookDir, desired, dt, 8); this.lookDir.normalize();
+    if (this.lookW > .001) {
+      // the shoulders hang from the neck in this skeleton: keep them (and the arms) where the
+      // animation has them when the neck turns, as a real neck turn doesn't swing the arms
+      const cl = this.clavicles ||= ['L', 'R'].map(sd => b.neck_01.children.find(c => /Clavicle/i.test(c.name) && c.name.includes(`${sd}_`))).filter(Boolean);
+      const keep = cl.map(c => c.getWorldQuaternion(new THREE.Quaternion()));
       this.aim(b.neck_01, this.neckFwd, this.lookDir, .35 * this.lookW);
+      cl.forEach((c, i) => { c.parent.getWorldQuaternion(_q1); c.quaternion.copy(_q1.invert().multiply(keep[i])); c.updateMatrixWorld(true); });
       this.aim(head, this.headFwd, this.lookDir, .8 * this.lookW);
     }
     if (pose?.head) {

@@ -26,10 +26,25 @@ const tex = (url, color = true) => once(url, () => {
   return t;
 });
 const smooth = (dt, rate) => 1 - Math.exp(-dt * rate);
+// Eases o[k] toward goal like a critically damped spring: it starts and stops gently (no kick on
+// the first frame, as plain exponential easing has), never overshoots, and stays stable for long frames.
+const springV = (x, goal, dt, w) => {
+  const v = x.v ||= new THREE.Vector3();
+  v.addScaledVector(_sv.copy(goal).sub(x), dt * w * w).divideScalar(1 + 2 * w * dt + w * w * dt * dt);
+  x.addScaledVector(v, dt);
+};
+const _sv = new THREE.Vector3();
+const spring = (o, k, goal, dt, w) => {
+  const v = o[k + 'V'] || 0, x = o[k];
+  const nv = (v + dt * w * w * (goal - x)) / (1 + 2 * w * dt + w * w * dt * dt);
+  o[k + 'V'] = nv; o[k] = x + dt * nv;
+  if (Math.abs(o[k] - goal) < 1e-4 && Math.abs(nv) < 1e-3) { o[k] = goal; o[k + 'V'] = 0; }
+};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Clip names in assets/anim/rocketbox.json, per body type (m_ / f_ prefix).
 const CLIPS = { idle: 'idle_breathe_01', idle2: 'idle_breathe_02', walk: 'walk_neutral_01', talk: 'gestic_talk_neutral_01' };
+const SIT_CLIPS = { idle: 'sit_table_idle_neutral_01', shrug: 'sit_table_gestic_shrug_01', think: 'sit_table_gestic_thoughtful' };
 const GESTURE_CLIPS = { wave: 'wave_01', nod: 'gestic_listen_accept_01', shake: 'gestic_listen_deny_01', shrug: 'gestic_shrug_01' };
 
 const clipsJSON = () => once('clips', () => fetch('./assets/anim/rocketbox.json').then(r => r.json()));
@@ -108,6 +123,15 @@ export class Everyday extends Rigged {
       this.crouchActs[k] = a;
     }
     this.crouchW = 0; this.crouchGoal = 0; this.cr = null;
+    // Sitting at a table (motion-captured): a seated idle, and seated versions of shrug and "hmm".
+    this.sitActs = {};
+    for (const [k, n] of Object.entries(SIT_CLIPS)) {
+      const c = clip(n); if (!c) continue;
+      const a = this.mixer.clipAction(c);
+      if (k === 'idle') { a.play(); a.setEffectiveWeight(0); }
+      this.sitActs[k] = a;
+    }
+    this.seated = false; this.seatW = 0;
 
     // Bind-pose measurements (T-pose): bone axes, head forward, arm lengths, height.
     model.updateMatrixWorld(true);
@@ -157,7 +181,7 @@ export class Everyday extends Rigged {
     this.weights = { idle: 1, walk: 0, talk: 0 };
     this.idleKey = Math.random() < .5 ? 'idle' : 'idle2';
     this.clipG = null;                 // the gesture clip playing now
-    this.gW = 0;
+    this.gW = 0; this.gFading = [];
     this.blinkAt = 1 + Math.random() * 3; this.blink = 0;
     this.jawOpen = 0;
     this.mixer.update(0);
@@ -182,15 +206,22 @@ export class Everyday extends Rigged {
     return mat;
   }
 
+  // sit down on / get up from a chair: the body moves to the seat spot over the transition
+  sit(on = true) { this.seated = on; }
+
   gesture(name, seconds = 1.6) {
-    const a = this.gestureActions[name];
+    // seated: only seated clips (a standing clip would stand the legs up); the rest is procedural
+    const a = this.seated ? this.sitActs[name] : this.gestureActions[name];
+    if (this.seated && !a) return super.gesture(name, seconds);
     if (!a || (this.holding && name === 'wave')) return super.gesture(name, seconds);
     if (name === 'nod' || name === 'shake') super.gesture(name, Math.min(seconds, 1.2));   // the captured nod is subtle: add a clear one
     return new Promise(resolve => {
       const d = a.getClip().duration;
+      // the one playing now (if any) fades out on its own instead of vanishing
+      if (this.clipG) { this.clipG.resolve(); if (this.clipG.a !== a) this.gFading.push({ a: this.clipG.a, w: this.clipG.a.getEffectiveWeight() }); }
+      this.gFading = this.gFading.filter(f => f.a !== a);
       a.reset(); a.timeScale = clamp(d / Math.max(seconds, .8), .9, 1.5); a.setEffectiveWeight(0); a.play();
-      if (this.clipG) { this.clipG.a.stop(); this.clipG.resolve(); }
-      this.clipG = { a, t: 0, d: d / a.timeScale, resolve };
+      this.clipG = { a, t: 0, d: d / a.timeScale, resolve, w: 0 };
     });
   }
 
@@ -201,7 +232,9 @@ export class Everyday extends Rigged {
     const A = this.crouchActs;
     return new Promise(resolve => {
       this.cr?.resolve();
-      for (const a of Object.values(A)) a.stop();
+      // whatever crouch clip plays now blends into the next one rather than cutting
+      if (this.cr && this.cr.phase !== 'done') this.crPrev = { a: this.cr.a, k: 1 };
+      for (const a of Object.values(A)) if (a !== this.crPrev?.a) a.stop();
       const a = down ? A.in : A.out;
       a.reset(); a.timeScale = speed; a.setEffectiveWeight(1); a.play();
       this.crouchGoal = 1;
@@ -215,32 +248,46 @@ export class Everyday extends Rigged {
       if (c.t >= c.d && c.phase !== 'idle') {
         c.resolve();
         if (c.phase === 'in') {               // stay down: loop the crouched idle
-          c.a.stop();
+          this.crPrev = { a: c.a, k: 1 };                  // the end of "going down" blends into the crouched idle
           const idle = this.crouchActs.idle; idle.reset(); idle.play();
           this.cr = { a: idle, phase: 'idle', t: 0, d: Infinity, resolve: () => {} };
         } else { this.crouchGoal = 0; this.cr = { ...c, phase: 'done', resolve: () => {} }; }
       }
     }
-    this.crouchW += (this.crouchGoal - this.crouchW) * smooth(dt, 10);
-    if (this.cr) this.cr.a.setEffectiveWeight(this.crouchW);
+    spring(this, 'crouchW', this.crouchGoal, dt, 12);
+    let f = 0;
+    if (this.crPrev) {
+      const p = this.crPrev; p.k = Math.max(0, p.k - dt / .5); f = p.k * p.k * (3 - 2 * p.k);
+      p.a.setEffectiveWeight(this.crouchW * f);
+      if (p.k === 0) { if (p.a !== this.cr?.a) p.a.stop(); this.crPrev = null; }
+    }
+    if (this.cr) this.cr.a.setEffectiveWeight(this.crouchW * (1 - f));
     if (this.crouchW < .01 && this.cr?.phase === 'done') { this.cr.a.stop(); this.cr = null; }
   }
 
   updateBody(dt) {
     const walking = this.speed > .08;
     if (this.canCrouch) this.updateCrouch(dt);
-    let gGoal = 0;
+    // gesture clips: each fades in, and out over its last half second; one that is cut short by
+    // the next keeps fading underneath it. The base animation gets whatever weight they leave.
+    this.gFading ||= [];
+    let gSum = 0;
     if (this.clipG) {
       const g = this.clipG; g.t += dt;
-      gGoal = g.t < g.d - .4 ? 1 : 0;
+      const ss = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+      g.w = ss(g.t / .45) * ss((g.d - g.t) / .5);          // eases in, and out to exactly 0 at the end
+      g.a.setEffectiveWeight(g.w); gSum += g.w;
       if (g.t >= g.d) { g.a.stop(); g.resolve(); this.clipG = null; }
     }
-    this.gW += (gGoal - this.gW) * smooth(dt, 7);
-    if (this.clipG) this.clipG.a.setEffectiveWeight(this.gW);
+    for (const f of this.gFading) { f.k = Math.max(0, (f.k ?? 1) - dt / .4); f.cur = f.w * f.k * f.k * (3 - 2 * f.k); f.a.setEffectiveWeight(f.cur); gSum += f.cur; if (f.k === 0) f.a.stop(); }
+    this.gFading = this.gFading.filter(f => f.k > 0);
+    this.gW = Math.min(1, gSum);
 
     const goal = { idle: walking ? 0 : (this.talking ? .1 : 1), walk: walking ? 1 : 0, talk: !walking && this.talking ? .9 : 0 };
-    for (const k in goal) this.weights[k] += (goal[k] - this.weights[k]) * smooth(dt, 5);
-    const rest = (1 - this.gW * .97) * (1 - (this.crouchW || 0));
+    for (const k in goal) spring(this.weights, k, goal[k], dt, 7);
+    spring(this, 'seatW', this.seated && this.sitActs.idle ? 1 : 0, dt, 6);
+    const rest = (1 - this.gW * .97) * (1 - (this.crouchW || 0)) * (1 - this.seatW);
+    this.sitActs.idle?.setEffectiveWeight(this.seatW * (1 - this.gW * .97));
     const set = (k, w) => this.actions[k]?.setEffectiveWeight(w * rest);
     set('idle', this.idleKey === 'idle' ? this.weights.idle : 0);
     set('idle2', this.idleKey === 'idle2' ? this.weights.idle : 0);
@@ -248,12 +295,23 @@ export class Everyday extends Rigged {
     set('talk', this.weights.talk);
     // walkBack: stepping backwards (still facing the same way) plays the walk in reverse
     if (this.actions.walk) this.actions.walk.timeScale = (walking ? clamp(this.speed / 1.3, .6, 1.8) : 1) * (this.walkBack ? -1 : 1);
-    if (this.leanBaseQ) this.bones.spine_01.quaternion.copy(this.leanBaseQ);   // in case no clip animates it
+    // Every frame we bend bones on top of the animation (head look, arm reach, wrists, fingers,
+    // lean, stance). The mixer only rewrites a bone when its animated value changed since last
+    // frame, and these clips are 15 fps: on the frames in between our previous bend would stay on
+    // the bone and stack, then snap back when the clip moves on: a twitch. So every bone goes back
+    // to its pure animated pose before the mixer runs.
+    if (!this.allBones) { this.allBones = []; this.model.traverse(o => { if (o.isBone) this.allBones.push(o); }); }
+    if (this.animPose) for (let i = 0; i < this.allBones.length; i++) {
+      const o = this.allBones[i], p = this.animPose[i];
+      o.quaternion.copy(p.q); o.position.copy(p.p);
+    }
     this.mixer.update(dt);
+    if (!this.animPose) this.animPose = this.allBones.map(() => ({ q: new THREE.Quaternion(), p: new THREE.Vector3() }));
+    for (let i = 0; i < this.allBones.length; i++) { const o = this.allBones[i], p = this.animPose[i]; p.q.copy(o.quaternion); p.p.copy(o.position); }
     // lean: the upper body tips forward (lean) and to its own left (leanSide, negative = right)
     // from the lower back: hugs, la bise
-    this.leanCur = (this.leanCur || 0) + ((this.lean || 0) - (this.leanCur || 0)) * smooth(dt, 5);
-    this.leanSideCur = (this.leanSideCur || 0) + ((this.leanSide || 0) - (this.leanSideCur || 0)) * smooth(dt, 5);
+    this.leanCur ||= 0; spring(this, 'leanCur', this.lean || 0, dt, 6);
+    this.leanSideCur ||= 0; spring(this, 'leanSideCur', this.leanSide || 0, dt, 6);
     if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002) && this.bones.spine_01) {
       const sp = this.bones.spine_01;
       (this.leanBaseQ ||= new THREE.Quaternion()).copy(sp.quaternion);
@@ -279,12 +337,19 @@ export class Everyday extends Rigged {
       const sideX = side === 'R' ? -1 : 1;
       const palmFn = gh?.palm ? () => new THREE.Vector3(gh.palm[0] * sideX, gh.palm[1], gh.palm[2]).applyQuaternion(this.group.quaternion) : this.palm[side];
       const wantW = palmFn && (this.ik[side] || gh) ? 1 : 0;
-      this.wristW[side] += (wantW - this.wristW[side]) * smooth(dt, 6);
+      spring(this.wristW, side, wantW, dt, 9);
       const w = Math.min(this.wristW[side], ikOn);
-      if (w > .01 && palmFn) {
+      // letting go (no palm wanted any more): keep the last palm direction while the wrist eases back
+      const lastP = this.palmCur?.[side];
+      if (w > .001 && (palmFn || lastP)) {
         fore.getWorldQuaternion(_qa);
         const A = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();       // forearm axis
-        const P = _b.copy(palmFn()).normalize();
+        // the palm turns toward a new direction over a moment, not in one frame (eased in body space)
+        const wantP = palmFn ? palmFn().clone().normalize().applyQuaternion(_qd.copy(this.group.quaternion).invert()) : lastP.clone();
+        this.palmCur ||= {};
+        if (!this.palmCur[side] || (palmFn && this.wristW[side] < .05)) { this.palmCur[side] = wantP.clone(); this.palmCur[side].v = new THREE.Vector3(); }
+        springV(this.palmCur[side], wantP, dt, 10);
+        const P = _b.copy(this.palmCur[side]).applyQuaternion(this.group.quaternion).normalize();
         const Pp = P.clone().addScaledVector(A, -P.dot(A));
         if (Pp.lengthSq() > 1e-4) {
           Pp.normalize();
@@ -313,10 +378,19 @@ export class Everyday extends Rigged {
       const poseName = gh?.hand || this.handPose[side];
       const pose = HAND_POSES[poseName];
       const fw = pose ? 1 : 0;
-      if (pose) this.fingerCur[side] = poseName;
-      this.fingerW[side] += (fw - this.fingerW[side]) * smooth(dt, 9);
-      const cur = HAND_POSES[this.fingerCur[side]];
-      if (this.fingerW[side] > .01 && cur) {
+      // finger angles ease from one hand shape to the next (open -> grip closes, not snaps)
+      this.fingerAng ||= {};
+      if (pose) {
+        const fa = this.fingerAng[side] ||= { c: pose.c.map(r => r.slice()), s: pose.s || 0 };
+        if (this.fingerW[side] < .02) { fa.c = pose.c.map(r => r.slice()); fa.s = pose.s || 0; }
+        const k = smooth(dt, 12);
+        for (let f = 0; f < fa.c.length; f++) for (let j = 0; j < fa.c[f].length; j++) fa.c[f][j] += (pose.c[f][j] - fa.c[f][j]) * k;
+        fa.s += ((pose.s || 0) - fa.s) * k;
+        this.fingerCur[side] = poseName;
+      }
+      spring(this.fingerW, side, fw, dt, 12);
+      const cur = this.fingerAng[side];
+      if (this.fingerW[side] > .001 && cur) {
         for (const { bone, f, j, q } of this.fingers[side]) {
           _qb.setFromAxisAngle(ZAX, cur.c[f][j]);
           _qc.copy(q).multiply(_qb);
@@ -372,7 +446,7 @@ export class Everyday extends Rigged {
 // (fingers curl about +z toward +y). Units are the model's centimetres.
 const PALM = new THREE.Vector3(0, 1, 0), GRIP_OUT = 4.6;
 const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
+const _qd = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
 // Finger curl (radians) per finger [thumb, index, middle, ring, pinky] and joint [base, mid, tip]; thumb spread in s.
 const HAND_POSES = {
   open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },

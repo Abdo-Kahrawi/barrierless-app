@@ -1,0 +1,62 @@
+<!doctype html><html><head><base href="../"></head><body>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+// Twitch finder: runs people through ordinary steps and flags frames where a bone jumps
+// much faster than it moved just before and after (a pop), in world space.
+import * as THREE from 'three';
+import { Everyday } from './src/everyday.js';
+import { Director } from './src/director.js';
+import { makeApple } from './src/actors.js';
+const q = new URLSearchParams(location.search);
+const s = new THREE.Scene();
+const A = await Everyday.create({ avatar: q.get('a') || 'Male_Adult_08', name: 'a' });
+const B = await Everyday.create({ avatar: q.get('b') || 'Female_Adult_08', name: 'b' });
+A.group.position.set(-.55, 0, 0); B.group.position.set(.55, 0, 0);
+A.setYaw(Math.PI / 2); B.setYaw(-Math.PI / 2); s.add(A.group, B.group);
+if (q.has('idle')) A.idleKey = B.idleKey = q.get('idle');
+const objects = {};
+if (q.has('ground')) { const g = makeApple(); g.position.set(0, .05, 1.2); s.add(g); objects.gapple = g; }
+if (q.has('apple')) { const ap = makeApple(); s.add(ap); B.handR.attach(ap); ap.position.set(0, 0, 0); B.holding = ap; B.holdPose('R'); objects.apple = ap; }
+const ui = new Proxy({}, { get: () => () => {} });
+let fake = 0;
+const voice = { speak: (t) => new Promise(r => { voice.mainBusy = 1; setTimeout(() => { voice.mainBusy = 0; r(); }, 0); fake = 1.2 + t.length * .06; voice.until = d.time + fake; }), speakBg: () => Promise.resolve(true), mainBusy: 0 };
+// speech takes scene time: wrap speak to wait in director time
+const d = new Director({ scene: s, camera: new THREE.PerspectiveCamera(), world: { objects }, actors: { a: A, b: B }, ui, voice: { ...voice, speak: (t) => d.wait(1.2 + t.length * .06) }, audio: new Proxy({}, { get: () => () => {} }) });
+d.placeCamera({ at: [0, 1.6, 3], look: [0, 1.5, 0] });
+const script = JSON.parse(q.get('script') || '[]');
+let done = false; d.run(script).then(() => done = true);
+const names = ['Head', 'hand_r', 'hand_l', 'pelvis', 'spine_03', 'lowerarm_r', 'lowerarm_l'];
+const track = [];
+for (const P of [A, B]) for (const n of names) if (P.bones[n]) track.push({ who: P === A ? 'a' : 'b', n, b: P.bones[n], hist: [] });
+const dbg = []; const dt = 1 / 60; globalThis.__lookDbg = { who: q.get('who') === 'a' ? A : B, log: [] }; let t = 0;
+const v = new THREE.Vector3();
+while (!done && t < 60) {
+  t += dt; d.update(dt); A.update(dt, d.time); B.update(dt, d.time);
+  for (const k of track) k.hist.push(k.b.getWorldPosition(v).clone());
+  if (q.has('jump')) {                       // log state whenever the watched hand jumps
+    const P = q.get('who') === 'a' ? A : B, h = P.bones.hand_r.getWorldPosition(new THREE.Vector3());
+    if (P._lh && h.distanceTo(P._lh) > +q.get('jump')) {
+      const acts = P.mixer._actions.filter(x => x.getEffectiveWeight() > .01).map(x => x.getClip().name + ':' + x.getEffectiveWeight().toFixed(2) + '@' + x.time.toFixed(2));
+      dbg.push(`${t.toFixed(3)} jump ${(()=>{const n=P.bones.neck_01.getWorldQuaternion(new THREE.Quaternion());return P._nq?(P._nq.angleTo(n)*57.3).toFixed(2)+'deg':''})()} ${(h.distanceTo(P._lh)*1000).toFixed(0)}mm look ${!!P.look} lookW ${P.lookW.toFixed(2)} turning ${JSON.stringify(P.turnTo ?? P.targetYaw ?? null)} acts ${acts.join(' ')} talking ${P.talking} gest ${P.gestures.length} ${P.gestureName} ikW ${JSON.stringify(P.ikW)} ik ${!!P.ik.R}/${!!P.ik.L} lean ${(P.leanCur||0).toFixed(2)} crouch ${(P.crouchW||0).toFixed(2)} hold ${!!P.holding}`);
+    }
+    const nq = P.bones.neck_01.getWorldQuaternion(new THREE.Quaternion());
+    if (P._nq && h.distanceTo(P._lh) > +q.get('jump')) dbg.push(`   neck turned ${(P._nq.angleTo(nq)*57.3).toFixed(2)}deg, clavicle parent ${P.bones.hand_r.parent.parent.parent.parent?.name} / ${P.bones.hand_r.parent.parent.parent.parent?.parent?.name}`);
+    P._nq = nq; globalThis.__lookDbg.log.length > 10 && globalThis.__lookDbg.log.splice(0, 5);
+    P._lh = h;
+  }
+  if (q.has('dbg') && t > +q.get('dbg') && t < +q.get('dbg') + .5) {
+    const P = q.get('who') === 'a' ? A : B, b = P.bones; const h = b.hand_r.getWorldPosition(new THREE.Vector3()), e = b.lowerarm_r.getWorldPosition(new THREE.Vector3());
+    dbg.push(`${t.toFixed(3)} hand ${h.toArray().map(x=>x.toFixed(3))} elbow ${e.toArray().map(x=>x.toFixed(3))} ikW ${P.ikW.R.toFixed(2)} wristW ${P.wristW?.R?.toFixed(2)} fingerW ${P.fingerW?.R?.toFixed(2)} gW ${P.gW.toFixed(2)} ges ${P.gestureName} hp ${P.handPose.R} talk ${P.talking} w ${JSON.stringify(P.weights,(k,x)=>typeof x==='number'?+x.toFixed(2):x)} idleKey ${P.idleKey} yaw ${P.group.rotation.y.toFixed(3)} spd ${(P.speed||0).toFixed(2)} pos ${P.group.position.x.toFixed(3)},${P.group.position.z.toFixed(3)}`);
+  }
+  if ((Math.round(t * 60)) % 30 === 0) await new Promise(r => setTimeout(r, 0));
+}
+const pops = [];
+for (const k of track) {
+  const sp = []; for (let i = 1; i < k.hist.length; i++) sp.push(k.hist[i].distanceTo(k.hist[i - 1]));
+  for (let i = 3; i < sp.length - 3; i++) {
+    const around = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4;
+    if (sp[i] > .006 && sp[i] > 3.5 * around) pops.push(`${(i / 60).toFixed(2)}s ${k.who}.${k.n} ${(sp[i] * 1000).toFixed(0)}mm (around ${(around * 1000).toFixed(1)})`);
+  }
+}
+document.body.textContent = JSON.stringify({ seconds: +t.toFixed(1), pops: pops.length, list: pops.slice(0, 40), dbg }, null, 1);
+</script></body></html>

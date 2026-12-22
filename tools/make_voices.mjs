@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { speakable } from '../src/voice.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sceneName = process.argv[2] || 'apple';
@@ -31,7 +32,8 @@ const scene = JSON.parse(readFileSync(join(root, 'scenes', `${sceneName}.json`),
 
 // Collect every line: say steps, plus ask steps' question and retry line, at any depth.
 const lines = new Map();
-const add = (who, text) => text && lines.set(`${who}|${text}`, { who, text });
+// recorded without emoji (they are only shown on screen), keyed the same way the app looks them up
+const add = (who, text) => { text = text && speakable(text); if (text) lines.set(`${who}|${text}`, { who, text }); };
 (function walk(steps) {
   for (const s of steps || []) {
     if (s.do === 'say') add(s.who, s.text);

@@ -22,12 +22,18 @@ export class Ambience {
     this.kind = 'forest';
 
     const birds = () => {
-      if (this.kind === 'forest' || Math.random() < .25) this.chirp();
+      if (this.kind === 'forest' || (this.kind !== 'home' && Math.random() < .25) || (this.kind === 'home' && Math.random() < .1)) this.chirp();
       setTimeout(birds, 1800 + Math.random() * 4500);
     };
     setTimeout(birds, 1500);
+    // indoors: a clock ticking, and now and then a car going by outside the window (muffled)
+    const tick = () => {
+      if (this.kind === 'home') this.burst(3800, 4, .012, .025);
+      setTimeout(tick, 1000);
+    };
+    setTimeout(tick, 1000);
     const cars = () => {
-      if (this.kind === 'street') this.carPass();
+      if (this.kind === 'street' || (this.kind === 'home' && Math.random() < .3)) this.carPass(this.kind === 'home' ? .35 : 1);
       setTimeout(cars, 4000 + Math.random() * 7000);
     };
     setTimeout(cars, 2500);
@@ -37,17 +43,17 @@ export class Ambience {
     if (!this.ctx) return;
     this.kind = kind;
     const t = this.ctx.currentTime;
-    this.bedFilter.frequency.setTargetAtTime(kind === 'street' ? 240 : 380, t, .5);
-    this.bedGain.gain.setTargetAtTime(kind === 'street' ? .09 : .05, t, .5);
+    this.bedFilter.frequency.setTargetAtTime(kind === 'street' ? 240 : kind === 'home' ? 160 : 380, t, .5);
+    this.bedGain.gain.setTargetAtTime(kind === 'street' ? .09 : kind === 'home' ? .025 : .05, t, .5);
   }
 
-  carPass() {
+  carPass(vol = 1) {
     const { ctx } = this, t = ctx.currentTime, dur = 2.5 + Math.random() * 1.5;
     const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .8;
     f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(650, t + dur / 2); f.frequency.linearRampToValueAtTime(250, t + dur);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + dur / 2); g.gain.linearRampToValueAtTime(0, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12 * vol, t + dur / 2); g.gain.linearRampToValueAtTime(0, t + dur);
     src.connect(f).connect(g).connect(this.master); src.start(t); src.stop(t + dur);
   }
 
@@ -103,6 +109,8 @@ export class Ambience {
 
   kiss() { this.burst(3200, 1.4, .06, .12); }   // a soft air kiss (la bise)
   crunch(v = 1) { this.burst(1900, .9, .12, .5 * v); setTimeout(() => this.burst(2400, .9, .08, .35 * v), 70); }
+  sip() { this.burst(700, 1.2, .18, .12); }
+  clink() { this.burst(5200, 12, .05, .12); setTimeout(() => this.burst(6100, 14, .07, .06), 25); }
   pluck() { this.burst(900, 2, .08, .4); }
   thud() {
     if (!this.ctx) return;
