@@ -1,0 +1,284 @@
+// A family kitchen in a Madrid flat, at breakfast: terracotta floor, blue-and-white tiles, a window
+// onto a sunny street, and a table laid with churros, hot chocolate, toast with tomato, coffee,
+// orange juice, salt and sugar. Every dish on the table is a named object the scene can use.
+import * as THREE from 'three';
+
+const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...extra });
+function canvasTex(w, h, draw, repeat = [1, 1]) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(...repeat);
+  t.anisotropy = 8;
+  return t;
+}
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const shadows = o => { o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
+
+// Room: x -3..3, z -2.6..2.6, 2.8 m high. The table stands in the middle, long side along x.
+export const TABLE = { x: 0, z: 0, w: 1.6, d: .9, h: .76 };
+const ROOM = { x0: -3, x1: 3, z0: -2.6, z1: 2.6, h: 2.8 };
+
+export function buildHome(scene) {
+  scene.background = new THREE.Color('#f3e9d8');
+  scene.fog = null;
+  const r = rng(7);
+  const objects = {};
+  const steam = [];
+
+  // ---- light: daylight through the window, a soft fill, a warm lamp over the table
+  scene.add(new THREE.HemisphereLight('#fff6e8', '#8a6a50', 1.25));
+  const sun = new THREE.DirectionalLight('#fff0d6', 2.6);
+  sun.position.set(6, 5.5, -1.5); sun.target.position.set(0, 0, 0);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: .5, far: 20 });
+  sun.shadow.bias = -.0003; sun.shadow.normalBias = .02;
+  scene.add(sun, sun.target);
+  const lamp = new THREE.PointLight('#ffd9a0', 6, 6, 1.6); lamp.position.set(0, 2.05, 0); scene.add(lamp);
+
+  // ---- floor: terracotta tiles
+  const floorT = canvasTex(512, 512, (ctx, W, H) => {
+    const n = 4, s = W / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const k = r();
+      ctx.fillStyle = `hsl(${16 + k * 8}, ${48 + k * 10}%, ${44 + k * 8}%)`; ctx.fillRect(i * s, j * s, s, s);
+      for (let p = 0; p < 160; p++) { ctx.fillStyle = `rgba(${r() < .5 ? '255,230,200' : '90,40,20'},${.05 + r() * .06})`; ctx.fillRect(i * s + r() * s, j * s + r() * s, 3, 3); }
+    }
+    ctx.strokeStyle = '#d9c9b2'; ctx.lineWidth = 5;
+    for (let i = 0; i <= n; i++) { ctx.beginPath(); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, H); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * s); ctx.lineTo(W, i * s); ctx.stroke(); }
+  }, [3, 2.6]);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0), new THREE.MeshStandardMaterial({ map: floorT, roughness: .7 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+  // ---- walls: warm white plaster, blue-and-white azulejos behind the kitchen counter
+  const plaster = std('#f1e6d2', { roughness: .95 });
+  const wall = (w, h, x, y, z, ry, m = plaster) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, z); o.rotation.y = ry; o.receiveShadow = true; scene.add(o); return o; };
+  const W = ROOM.x1 - ROOM.x0, D = ROOM.z1 - ROOM.z0;
+  wall(W, ROOM.h, 0, ROOM.h / 2, ROOM.z0, 0);                      // back (kitchen) wall
+  wall(W, ROOM.h, 0, ROOM.h / 2, ROOM.z1, Math.PI);                // behind the learner
+  wall(D, ROOM.h, ROOM.x0, ROOM.h / 2, 0, Math.PI / 2);            // left wall (door to the hall)
+  // right wall: a tall window onto the street (built around the opening)
+  const win = { z0: -.9, z1: .9, y0: .55, y1: 2.45 };
+  wall(win.z0 - ROOM.z0, ROOM.h, ROOM.x1, ROOM.h / 2, (ROOM.z0 + win.z0) / 2, -Math.PI / 2);
+  wall(ROOM.z1 - win.z1, ROOM.h, ROOM.x1, ROOM.h / 2, (win.z1 + ROOM.z1) / 2, -Math.PI / 2);
+  wall(win.z1 - win.z0, win.y0, ROOM.x1, win.y0 / 2, 0, -Math.PI / 2);
+  wall(win.z1 - win.z0, ROOM.h - win.y1, ROOM.x1, (win.y1 + ROOM.h) / 2, 0, -Math.PI / 2);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), std('#f7f0e4')); ceil.rotation.x = Math.PI / 2; ceil.position.y = ROOM.h; scene.add(ceil);
+  // skirting
+  for (const [w, x, z, ry] of [[W, 0, ROOM.z0 + .01, 0], [W, 0, ROOM.z1 - .01, Math.PI], [D, ROOM.x0 + .01, 0, Math.PI / 2]]) wall(w, .1, x, .05, z, ry, std('#8a5a3a'));
+
+  // view through the window: bright Madrid street (sky, a building opposite with balconies)
+  const viewT = canvasTex(512, 512, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#9fc6e8'); g.addColorStop(.5, '#d7e6f0'); g.addColorStop(1, '#e8dcc6');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#e3b673'; ctx.fillRect(40, 90, 430, 422);
+    ctx.fillStyle = '#c96f4a'; ctx.fillRect(30, 70, 450, 26);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const x = 80 + i * 135, y = 130 + j * 130;
+      ctx.fillStyle = '#4a5a68'; ctx.fillRect(x, y, 60, 90);
+      ctx.fillStyle = '#2d6a4f'; ctx.fillRect(x - 6, y, 8, 90); ctx.fillRect(x + 58, y, 8, 90);
+      ctx.fillStyle = '#222'; ctx.fillRect(x - 12, y + 80, 84, 5);
+      for (let b = 0; b < 8; b++) ctx.fillRect(x - 10 + b * 11, y + 62, 2, 20);
+      if (r() < .6) { ctx.fillStyle = ['#c0392b', '#e67e22', '#8e44ad'][j]; ctx.beginPath(); ctx.arc(x + 10, y + 60, 9, 0, 7); ctx.arc(x + 30, y + 58, 8, 0, 7); ctx.fill(); }
+    }
+  });
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ map: viewT }));
+  view.position.set(ROOM.x1 + 1.6, 1.5, 0); view.rotation.y = -Math.PI / 2; scene.add(view);
+  // window frame, mullion and glass
+  const frameM = std('#fbf7ef', { roughness: .5 });
+  const fbox = (sx, sy, sz, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), frameM); o.position.set(x, y, z); shadows(o); scene.add(o); };
+  fbox(.12, .08, win.z1 - win.z0 + .16, ROOM.x1, win.y1 + .04, 0); fbox(.25, .06, win.z1 - win.z0 + .2, ROOM.x1 - .06, win.y0 - .03, 0);
+  fbox(.12, win.y1 - win.y0, .08, ROOM.x1, (win.y0 + win.y1) / 2, win.z0 - .04); fbox(.12, win.y1 - win.y0, .08, ROOM.x1, (win.y0 + win.y1) / 2, win.z1 + .04);
+  fbox(.08, win.y1 - win.y0, .05, ROOM.x1, (win.y0 + win.y1) / 2, 0); fbox(.08, .05, win.z1 - win.z0, ROOM.x1, 1.75, 0);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(win.z1 - win.z0, win.y1 - win.y0), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .12, roughness: .05 }));
+  pane.position.set(ROOM.x1 + .02, (win.y0 + win.y1) / 2, 0); pane.rotation.y = -Math.PI / 2; scene.add(pane);
+  // a pot of geraniums on the sill
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(.09, .07, .14, 14), std('#b5523b')); pot.position.set(ROOM.x1 - .1, win.y0 + .07, .45); shadows(pot); scene.add(pot);
+  for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), std(i % 3 ? '#2f7a3a' : '#d62839')); f.position.set(ROOM.x1 - .1 + (r() - .5) * .14, win.y0 + .19 + r() * .08, .45 + (r() - .5) * .16); scene.add(f); }
+
+  // ---- kitchen along the back wall: cabinets, worktop, tiles, sink, hob, fridge, shelves
+  const z = ROOM.z0, cab = std('#5f7f6a', { roughness: .6 }), wood = std('#a87a4e', { roughness: .55 });
+  const box = (sx, sy, sz, x, y, zz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, zz); shadows(o); scene.add(o); return o; };
+  box(3.6, .86, .6, -.6, .43, z + .3, cab);                               // base cabinets
+  for (let i = 0; i < 6; i++) box(.02, .7, .01, -2.4 + i * .6 + .3, .45, z + .605, std('#4a6656'));   // door gaps
+  for (let i = 0; i < 6; i++) box(.12, .02, .02, -2.4 + i * .6 + .3, .75, z + .62, std('#c9c2b4', { metalness: .8, roughness: .3 }));
+  box(3.64, .04, .64, -.6, .88, z + .32, std('#e9e4da', { roughness: .35 }));   // worktop
+  const tiles = canvasTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1f4e8c'; ctx.fillStyle = '#1f4e8c'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(128, 128, 60, 0, 7); ctx.stroke();
+    for (let k = 0; k < 4; k++) { ctx.save(); ctx.translate(128, 128); ctx.rotate(k * Math.PI / 2); ctx.beginPath(); ctx.ellipse(0, -90, 14, 30, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(128 - 128, -128, 30, 0, 7); ctx.fill(); ctx.restore(); }
+    ctx.beginPath(); ctx.arc(128, 128, 16, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#d8d2c6'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, w, h);
+  }, [24, 5]);
+  const tileWall = new THREE.Mesh(new THREE.PlaneGeometry(3.6, .75), new THREE.MeshStandardMaterial({ map: tiles, roughness: .3 }));
+  tileWall.position.set(-.6, 1.275, z + .005); scene.add(tileWall);
+  box(.55, .03, .4, .2, .905, z + .3, std('#b8bcc0', { metalness: .9, roughness: .25 }));   // sink
+  const tap = box(.025, .25, .025, .2, 1.02, z + .1, std('#c9ccd0', { metalness: 1, roughness: .2 })); tap.rotation.x = .2;
+  box(.6, .02, .5, -1.4, .91, z + .3, std('#1d1d1f', { roughness: .2 }));                   // hob
+  for (const [dx, dz] of [[-.14, -.11], [.14, -.11], [-.14, .11], [.14, .11]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .006, 6, 24), std('#555')); ring.rotation.x = Math.PI / 2; ring.position.set(-1.4 + dx, .925, z + .3 + dz); scene.add(ring); }
+  // a moka pot on the hob, a frying pan, a fruit bowl with oranges, a bread board
+  const moka = new THREE.Group();
+  moka.add(new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .1, 8), std('#b9bcc0', { metalness: .9, roughness: .3 })));
+  const mtop = new THREE.Mesh(new THREE.CylinderGeometry(.05, .04, .09, 8), std('#b9bcc0', { metalness: .9, roughness: .3 })); mtop.position.y = .095; moka.add(mtop);
+  const mh = new THREE.Mesh(new THREE.BoxGeometry(.015, .06, .05), std('#1d1d1d')); mh.position.set(0, .1, -.07); moka.add(mh);
+  moka.position.set(-1.54, .97, z + .19); shadows(moka); scene.add(moka);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(.16, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std('#e7dccb', { roughness: .4, side: THREE.DoubleSide }));
+  bowl.position.set(-2.1, 1.05, z + .3); bowl.scale.y = .6; shadows(bowl); scene.add(bowl);
+  for (let i = 0; i < 5; i++) { const o = new THREE.Mesh(new THREE.SphereGeometry(.042, 14, 10), std('#f08a1c', { roughness: .6 })); o.position.set(-2.1 + (r() - .5) * .16, 1.0 + (i > 2 ? .07 : .02), z + .3 + (r() - .5) * .14); shadows(o); scene.add(o); }
+  // fridge
+  box(.7, 1.85, .65, 1.6, .925, z + .33, std('#ecebe7', { roughness: .35 }));
+  box(.02, .5, .03, 1.31, 1.35, z + .67, std('#9a9da2', { metalness: .9, roughness: .3 }));
+  box(.68, .01, .01, 1.6, 1.2, z + .656, std('#cfcfcb'));
+  // wall cupboards and an open shelf with jars
+  box(1.8, .7, .35, -1.6, 2.1, z + .175, cab);
+  box(1.2, .04, .25, .2, 1.95, z + .125, wood);
+  for (let i = 0; i < 5; i++) { const j = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .12 + r() * .06, 12), std(['#c9a54a', '#8a3b1c', '#e9e4da', '#5a8a3a', '#d8a060'][i], { roughness: .4 })); j.position.set(-.25 + i * .22, 2.04, z + .12); shadows(j); scene.add(j); }
+  // left wall: a doorway to the hall and a framed picture; a clock
+  box(1, 2.15, .06, ROOM.x0 + .03, 1.075, 1.3, std('#6b4a30', { roughness: .6 }));
+  const pic = canvasTex(256, 192, (ctx, w, h) => { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f2c46d'); g.addColorStop(1, '#c86b3c'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(60, 120); ctx.lineTo(110, 150); ctx.lineTo(170, 95); ctx.lineTo(256, 140); ctx.lineTo(256, h); ctx.fill(); ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(190, 60, 22, 0, 7); ctx.fill(); });
+  box(.04, .66, .86, ROOM.x0 + .02, 1.6, -.7, std('#3a2a1a'));
+  const picM = new THREE.Mesh(new THREE.PlaneGeometry(.76, .56), new THREE.MeshStandardMaterial({ map: pic })); picM.position.set(ROOM.x0 + .045, 1.6, -.7); picM.rotation.y = Math.PI / 2; scene.add(picM);
+  const clockT = canvasTex(128, 128, (ctx, w) => { ctx.fillStyle = '#fbf7ef'; ctx.beginPath(); ctx.arc(64, 64, 62, 0, 7); ctx.fill(); ctx.strokeStyle = '#222'; ctx.lineWidth = 4; ctx.stroke(); ctx.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(64 + Math.sin(a) * 50, 64 - Math.cos(a) * 50); ctx.lineTo(64 + Math.sin(a) * 58, 64 - Math.cos(a) * 58); ctx.stroke(); } ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(64, 64); ctx.lineTo(64 + 28, 64 - 4); ctx.stroke(); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(64, 64); ctx.lineTo(64 - 6, 64 - 44); ctx.stroke(); });
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(.17, 32), new THREE.MeshStandardMaterial({ map: clockT })); clock.position.set(.9, 2.3, z + .01); scene.add(clock);
+  // pendant lamp
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(.22, .18, 24, 1, true), std('#2f5d3a', { side: THREE.DoubleSide, roughness: .5 })); shade.position.set(0, 2.15, 0); scene.add(shade);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.04, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff1c8' })); bulb.position.set(0, 2.08, 0); scene.add(bulb);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .55, 4), std('#222')); cord.position.set(0, 2.52, 0); scene.add(cord);
+
+  // ---- table, chairs, tablecloth
+  const T = TABLE, top = T.h;
+  box(T.w, .04, T.d, T.x, top - .02, T.z, wood);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(.06, top - .04, .06, T.x + sx * (T.w / 2 - .08), (top - .04) / 2, T.z + sz * (T.d / 2 - .08), wood);
+  const clothT = canvasTex(128, 128, (ctx, w, h) => { ctx.fillStyle = '#f7f3ea'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(190,60,50,.55)'; for (let i = 0; i < 4; i++) { ctx.fillRect(i * 32, 0, 14, h); ctx.fillRect(0, i * 32, w, 14); } }, [4, 2.3]);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .5), new THREE.MeshStandardMaterial({ map: clothT, roughness: .9 }));
+  cloth.rotation.x = -Math.PI / 2; cloth.position.set(T.x, top + .002, T.z); cloth.receiveShadow = true; scene.add(cloth);
+  const chairs = {};
+  const chair = (name, x, zz, yaw) => {
+    const g = new THREE.Group(); g.position.set(x, 0, zz); g.rotation.y = yaw;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(.44, .04, .42), wood); seat.position.y = .45; g.add(seat);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.035, .45, .035), wood); l.position.set(sx * .19, .225, sz * .18); g.add(l); }
+    for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.035, .5, .035), wood); p.position.set(sx * .19, .7, -.19); g.add(p); }
+    const back = new THREE.Mesh(new THREE.BoxGeometry(.42, .16, .025), wood); back.position.set(0, .88, -.19); g.add(back);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(.42, .04, .02), wood); rail.position.set(0, .66, -.19); g.add(rail);
+    shadows(g); scene.add(g); chairs[name] = g; return g;
+  };
+
+  // ---- breakfast: each dish is an object the scene can name
+  const ceramic = std('#fbf8f1', { roughness: .25 });
+  const plate = (x, zz) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.115, .09, .018, 28), ceramic); p.position.set(x, top + .009, zz); shadows(p); scene.add(p); return p; };
+  const cup = (name, x, zz, liquid, { mug = false } = {}) => {
+    const g = new THREE.Group();
+    const h = mug ? .095 : .075, rad = mug ? .042 : .04;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * .82, h, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#fbf8f1', roughness: .25, side: THREE.DoubleSide }));
+    body.position.y = h / 2; g.add(body);
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(rad * .82, 20), ceramic); bottom.rotation.x = -Math.PI / 2; bottom.position.y = .003; g.add(bottom);
+    const surf = new THREE.Mesh(new THREE.CircleGeometry(rad * .96, 24), std(liquid, { roughness: .15 })); surf.rotation.x = -Math.PI / 2; surf.position.y = h * .82; g.add(surf);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(.022, .006, 6, 14, Math.PI), ceramic); handle.position.set(rad + .002, h * .52, 0); handle.rotation.z = -Math.PI / 2; g.add(handle);
+    if (!mug) { const sau = new THREE.Mesh(new THREE.CylinderGeometry(.07, .06, .008, 24), ceramic); sau.position.set(x, top + .004, zz); shadows(sau); scene.add(sau); }
+    g.position.set(x, top + (mug ? 0 : .008), zz); shadows(g); scene.add(g);
+    g.userData = { kind: 'cup', height: h, radius: rad, surf };
+    objects[name] = g; return g;
+  };
+  const glass = (name, x, zz, juice) => {
+    const g = new THREE.Group();
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(.036, .031, .12, 20, 1, true), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .28, roughness: .05, side: THREE.DoubleSide }));
+    gl.position.y = .06; g.add(gl);
+    const j = new THREE.Mesh(new THREE.CylinderGeometry(.033, .03, .085, 20), std(juice, { roughness: .3, transparent: true, opacity: .92 })); j.position.y = .045; g.add(j);
+    g.position.set(x, top, zz); shadows(g); scene.add(g);
+    g.userData = { kind: 'cup', height: .12, radius: .036, juice: j, cold: true };
+    objects[name] = g; return g;
+  };
+  // a churro: a ridged stick, a little curved, dusted with sugar
+  const churroGeo = (() => {
+    const shape = new THREE.Shape(); const N = 12;
+    for (let i = 0; i <= N * 2; i++) { const a = i / (N * 2) * Math.PI * 2, rr = i % 2 ? .0085 : .011; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr); }
+    const path = new THREE.CatmullRomCurve3([new THREE.Vector3(-.075, 0, 0), new THREE.Vector3(0, 0, .012), new THREE.Vector3(.075, 0, 0)]);
+    return new THREE.ExtrudeGeometry(shape, { steps: 24, bevelEnabled: false, extrudePath: path });
+  })();
+  const churroM = std('#c98a3e', { roughness: .65 });
+  const churro = (name, x, y, zz, ry = 0) => {
+    const c = new THREE.Mesh(churroGeo, churroM); c.position.set(x, y, zz); c.rotation.y = ry; shadows(c); scene.add(c);
+    c.userData = { kind: 'stick', length: .15, radius: .011 };
+    if (name) objects[name] = c; return c;
+  };
+  const toast = (name, x, zz) => {
+    const g = new THREE.Group();
+    const bread = new THREE.Mesh(new THREE.BoxGeometry(.11, .018, .08), std('#d9a560', { roughness: .85 })); g.add(bread);
+    const crumb = new THREE.Mesh(new THREE.BoxGeometry(.1, .003, .07), std('#c0392b', { roughness: .5 })); crumb.position.y = .0105; g.add(crumb);
+    for (let i = 0; i < 6; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(.004, 6, 4), std('#e8d44d', { roughness: .1 })); d.position.set((r() - .5) * .08, .013, (r() - .5) * .05); g.add(d); }   // olive oil
+    g.position.set(x, top + .028, zz); shadows(g); scene.add(g);
+    g.userData = { kind: 'flat', radius: .04 };
+    objects[name] = g; return g;
+  };
+
+  // who sits where (the scene places people by these spots; the learner sits at the near side)
+  const seats = {
+    you:   { at: [1.12, 0, 0], yaw: -Math.PI / 2 },      // head of the table, looking down its length
+    madre: { at: [-.3, 0, .78], yaw: Math.PI },
+    hijo:  { at: [-1.12, 0, 0], yaw: Math.PI / 2 },
+    padre: { at: [.3, 0, -.78], yaw: 0 },
+  };
+  for (const [k, s] of Object.entries(seats)) chair(k, s.at[0] + Math.sin(s.yaw) * -.06, s.at[2] + Math.cos(s.yaw) * -.06, s.yaw);
+
+  // places laid at each seat (plates a little in from the table edge, in front of each person;
+  // things to pick up go on each person's right-hand side). Seats: see `seats` (the far end is the son's).
+  plate(.6, 0); plate(-.3, .24); plate(-.6, 0); plate(.3, -.24);
+  // the son, at the far end: a churro on his plate, a mug of hot chocolate and orange juice at his right
+  churro('churro', -.6, top + .03, -.02, .2);
+  cup('chocolate', -.8, .22, '#4a2412', { mug: true });
+  glass('zumo', -.66, .34, '#f39c12');
+  // more churros on a plate to share, near the father
+  plate(.12, .06);
+  churro('churro2', .12, top + .052, .06, .1); churro(null, .15, top + .03, .09, -.2); churro(null, .08, top + .03, .02, .5); churro(null, .17, top + .03, .02, .9);
+  // the mother: toast with tomato and olive oil (salt at hand); the father: coffee; the learner: juice
+  toast('tostada', -.3, .24);
+  cup('cafe', .08, -.3, '#2a160c');
+  glass('zumo2', .62, -.24, '#f39c12');
+  // salt, sugar, a basket of bread, a jug of juice
+  const salt = new THREE.Group();
+  const sg = new THREE.Mesh(new THREE.CylinderGeometry(.018, .02, .07, 12), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .5, roughness: .1 })); sg.position.y = .035; salt.add(sg);
+  const sw = new THREE.Mesh(new THREE.CylinderGeometry(.016, .018, .045, 12), std('#ffffff', { roughness: .9 })); sw.position.y = .024; salt.add(sw);
+  const sc = new THREE.Mesh(new THREE.SphereGeometry(.019, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), std('#c9ccd0', { metalness: .9, roughness: .3 })); sc.position.y = .07; salt.add(sc);
+  salt.position.set(-.08, top, .3); shadows(salt); scene.add(salt); objects.sal = salt;
+  const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.3, top + .03, -.12); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.55, top + .035, .3); shadows(basket); scene.add(basket);
+  const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.55, top + .06, .3); shadows(loaf); scene.add(loaf); objects.pan = loaf;
+  const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(.7, top + .1, .12); scene.add(jug);
+  const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(.7, top + .07, .12); scene.add(jj);
+  objects.naranjas = bowl;
+
+  // ---- steam over the hot drinks (it fades while a cup is lifted)
+  const puff = canvasTex(64, 64, (ctx) => { const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); });
+  for (const name of ['chocolate', 'cafe']) {
+    const src = objects[name];
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.scale.setScalar(.05); scene.add(sp);
+      steam.push({ sp, src, phase: i / 6, drift: r() * 6 });
+    }
+  }
+
+  return {
+    objects,
+    obstacles: [],
+    ambience: 'home',
+    seats,
+    targets: {
+      table: () => new THREE.Vector3(T.x, top, T.z),
+      window: () => new THREE.Vector3(ROOM.x1, 1.5, 0),
+    },
+    update(time) {
+      for (const s of steam) {
+        const k = (time * .35 + s.phase) % 1;
+        const p = s.src.getWorldPosition(new THREE.Vector3());
+        const lifted = p.y > top + .06;
+        s.sp.position.set(p.x + Math.sin(time * 1.3 + s.drift) * .015 * k, p.y + (s.src.userData.height || .08) + .01 + k * .16, p.z + Math.cos(time + s.drift) * .01 * k);
+        s.sp.scale.setScalar(.03 + k * .07);
+        s.sp.material.opacity = (lifted ? .15 : .45) * Math.sin(k * Math.PI);
+      }
+    },
+  };
+}

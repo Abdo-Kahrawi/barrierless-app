@@ -29,4 +29,5 @@ for (const n of names) { window.__prog++;
   out[n] = { d: r(c.duration, 1000), tracks };
 }
 window.__out = JSON.stringify(out);
+if (new URLSearchParams(location.search).has("dom")) { const pre = document.createElement("pre"); pre.id = "out"; pre.textContent = window.__out; document.body.append(pre); }
 </script></body></html>

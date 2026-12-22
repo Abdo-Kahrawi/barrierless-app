@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildForest } from './worlds/forest.js';
 import { buildStreet } from './worlds/street.js';
+import { buildHome } from './worlds/home.js';
 import { Squirrel } from './actors.js';
 import { Person } from './person.js';
 import { Everyday } from './everyday.js';
@@ -14,7 +15,7 @@ const params = new URLSearchParams(location.search);
 const autoAnswers = params.get('answers');               // test hook: ?answers=yes,apple
 // in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
 const MAX_DT = autoAnswers ? .3 : .05;
-const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }), madrid: s => buildStreet(s, { style: 'madrid' }) };
+const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }), madrid: s => buildStreet(s, { style: 'madrid' }), home: buildHome };
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -49,8 +50,10 @@ function loadScene(name) {
         : a.avatar ? await Everyday.create({ ...a, name: id })
         : a.type === 'human' ? await Human.create({ ...a, name: id })
         : new Person({ ...a, name: id });
-      actor.group.position.set(...a.at);
-      actor.setYaw(((a.yaw || 0) * Math.PI) / 180);
+      const seat = a.seat && world.seats?.[a.seat];         // sitting at the table from the start
+      actor.group.position.set(...(seat ? seat.at : a.at));
+      actor.setYaw(seat ? seat.yaw : ((a.yaw || 0) * Math.PI) / 180);
+      if (seat && actor.sit) { actor.sit(true); actor.seatW = 1; }
       sc.add(actor.group);
       actors[id] = actor;
     }
