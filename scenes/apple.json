@@ -13,6 +13,8 @@
     {"do": "camera", "look": [2.3, 2.5, 1.0], "duration": 3},
     {"do": "parallel", "steps": [
       {"do": "drop", "object": "fallen", "to": [2.4, 0, 1.9]},
+      {"do": "drop", "object": "miaApple", "to": [1.45, 0, 0.9], "delay": 0.45, "shake": false},
+      {"do": "drop", "object": "apple3", "to": [2.15, 0, 0.7], "delay": 1.1},
       {"do": "camera", "look": "fallen", "duration": 1.5}
     ]},
     {"do": "parallel", "steps": [

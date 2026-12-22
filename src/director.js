@@ -253,7 +253,8 @@ export class Director {
   // distance (full within `near` metres, gone beyond `far`), pause while the main characters speak,
   // and the whole talk starts over after a pause (loop: false to say it once).
   async do_chatter(s) {
-    const near = s.near ?? 2.5, far = s.far ?? 16;
+    const near = s.near ?? 2.5, far = s.far ?? 13;
+    const startMain = this.voice.mainCount || 0;
     const volume = who => {
       const d = this.actors[who].focus().distanceTo(this.camera.position);
       return Math.pow(Math.min(1, Math.max(0, (far - d) / (far - near))), 1.6);
@@ -263,7 +264,9 @@ export class Director {
       for (const L of s.lines) {
         const a = this.actors[L.who];
         const listener = this.actors[others(L.who)[0]];
-        // never over the main dialogue
+        // never over the main dialogue, and once the next conversation has begun they fall silent
+        // (it fades with distance on the way: they are well behind the learner by then)
+        if (s.untilMain !== false && (this.voice.mainCount || 0) > startMain) return;
         while (this.voice.mainBusy) await this.wait(.3);
         a.look = listener ? () => listener.focus() : null;
         if (listener) listener.look = () => a.focus();
@@ -284,9 +287,9 @@ export class Director {
   async do_drop(s) {
     const o = this.world.objects[s.object];
     const c = this.world.canopy;
-    await this.tween(.6, k => { c.position.x = Math.sin(k * Math.PI * 6) * .05 * (1 - k); }, 'linear');
+    if (s.shake !== false) await this.tween(.6, k => { c.position.x = Math.sin(k * Math.PI * 6) * .05 * (1 - k); }, 'linear');
     this.scene.attach(o);
-    const from = o.position.clone(), to = this.pos(s.to); to.y = .1;
+    const from = o.position.clone(), to = this.pos(s.to); to.y = .05;     // resting on the grass (radius ~4.6 cm)
     await this.tween(.62, k => {
       o.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k * k, from.z + (to.z - from.z) * k);
       o.rotation.x = k * 2;
@@ -302,16 +305,17 @@ export class Director {
 
   async do_pick(s) {
     const a = this.actors[s.who], o = this.world.objects[s.object];
+    if (this.pos(s.object).y < .6 && a.canCrouch) return this.pickFromGround(a, o, s.object);
     this.faceTo(a, s.object);
     a.look = () => this.pos(s.object);
     await this.wait(.35);
-    a.setIK('R', () => this.pos(s.object), [.5, -.9, -.2]);
+    a.setIK('R', () => this.pos(s.object), [-.5, -.9, -.2]);
     a.handPose.R = 'open';
     if (a.palm) a.palm.R = () => new THREE.Vector3(0, .35, 1).applyQuaternion(a.group.quaternion);
     await this.wait(.85);
     a.handPose.R = 'grip';
     const grabAt = this.pos(s.object);
-    a.setIK('R', () => grabAt, [.5, -.9, -.2]);           // don't chase the apple once it is in the hand
+    a.setIK('R', () => grabAt, [-.5, -.9, -.2]);           // don't chase the apple once it is in the hand
     a.handR.attach(o);
     const from = o.position.clone(), fromQ = o.quaternion.clone(), idQ = new THREE.Quaternion();
     this.audio.pluck();
@@ -320,6 +324,42 @@ export class Director {
     a.holdPose('R');
     a.look = () => o.getWorldPosition(new THREE.Vector3());
     await this.wait(.6);
+    a.look = null;
+  }
+
+  // Something on the ground: step up to it, crouch, pick it up, stand up holding it.
+  async pickFromGround(a, o, name) {
+    const V = THREE.Vector3;
+    const at = this.pos(name);
+    const dir = at.clone().sub(a.group.position).setY(0);
+    if (dir.length() > .55) {
+      dir.normalize();
+      await this.stepTo(a, at.clone().setY(0).addScaledVector(dir, -.42), name, Math.min(1.4, .5 + dir.length()));
+    }
+    this.faceTo(a, name);
+    a.look = () => this.pos(name);
+    await a.crouch(true);
+    a.lean = .95;                                          // lean in over it: crouched, the shoulders are too high to reach the ground
+    a.setIK('R', () => this.pos(name).add(new V(0, .03, 0)), [-.5, -.6, -.3]);
+    a.handPose.R = 'open';
+    if (a.palm) a.palm.R = () => new V(0, -1, .2);
+    await this.wait(.9);
+    a.handPose.R = 'grip';
+    const grabAt = this.pos(name);
+    a.setIK('R', () => grabAt, [-.5, -.6, -.3]);
+    await this.wait(.15);
+    this.audio.pluck?.();
+    a.handR.attach(o);
+    const from = o.position.clone(), fromQ = o.quaternion.clone();
+    await this.tween(.25, k => { o.position.lerpVectors(from, new V(), k); o.quaternion.slerpQuaternions(fromQ, new THREE.Quaternion(), k); });
+    a.holding = o;
+    // carried up with her as she stands: hand a little in front of and below the shoulder
+    a.setIK('R', () => a.shoulderWorld('R').addScaledVector(new V(0, 0, 1).applyQuaternion(a.group.quaternion), .22).add(new V(0, -.32, 0)), [-.6, -1, -.1]);
+    if (a.palm) a.palm.R = () => new V(.55, 1, .1).applyQuaternion(a.group.quaternion);
+    a.look = () => o.getWorldPosition(new V());
+    a.lean = 0;
+    await a.crouch(false);
+    a.holdPose('R');
     a.look = null;
   }
 
@@ -387,7 +427,7 @@ export class Director {
       const sh = a.shoulderWorld('R');
       const dir = this.pos(to).sub(sh); dir.y = 0; dir.normalize();
       return sh.addScaledVector(dir, .45).add(new THREE.Vector3(0, -.2, 0));
-    }, [.5, -1, -.3]);
+    }, [-.6, -1, -.1]);                                    // elbow out to the side, clear of the chest
     a.handPose.R = 'cup';
     if (a.palm) a.palm.R = () => new THREE.Vector3(0, 1, 0);
     await this.wait(.6);
@@ -408,8 +448,8 @@ export class Director {
       await this.stepTo(to, to.group.position.clone().addScaledVector(dir, gap - .85), s.from, .9);
     }
     from.look = () => mid(); to.look = () => mid();
-    from.setIK('R', () => mid(), [.6, -1, -.3]);
-    to.setIK('R', () => o.getWorldPosition(new THREE.Vector3()), [.6, -1, -.3]);
+    from.setIK('R', () => mid(), [-.6, -1, -.1]);
+    to.setIK('R', () => o.getWorldPosition(new THREE.Vector3()), [-.6, -1, -.1]);
     to.handPose.R = 'open';
     from.handPose.R = 'cup';
     if (from.palm) from.palm.R = () => new THREE.Vector3(0, 1, 0);
@@ -418,7 +458,7 @@ export class Director {
     to.handPose.R = 'grip';
     // hold the hand where it closed: the target was the apple, which now moves with the hand
     const grabAt = o.getWorldPosition(new THREE.Vector3());
-    to.setIK('R', () => grabAt, [.6, -1, -.3]);
+    to.setIK('R', () => grabAt, [-.6, -1, -.1]);
     await this.wait(.25);
     to.handR.attach(o);
     const p0 = o.position.clone();

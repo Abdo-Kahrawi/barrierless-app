@@ -99,6 +99,16 @@ export class Everyday extends Rigged {
       this.gestureActions[k] = a;
     }
 
+    // Crouching (down, stay, up) from the library's motion capture, where this body type has it.
+    this.crouchActs = {};
+    for (const k of ['in', 'idle', 'out']) {
+      const c = clip(`crouch_${k}`); if (!c) continue;
+      const a = this.mixer.clipAction(c);
+      if (k !== 'idle') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      this.crouchActs[k] = a;
+    }
+    this.crouchW = 0; this.crouchGoal = 0; this.cr = null;
+
     // Bind-pose measurements (T-pose): bone axes, head forward, arm lengths, height.
     model.updateMatrixWorld(true);
     // Hands: the anchor is the middle of the grip (just off the palm, where an apple sits),
@@ -184,8 +194,41 @@ export class Everyday extends Rigged {
     });
   }
 
+  get canCrouch() { return !!(this.crouchActs.in && this.crouchActs.idle && this.crouchActs.out); }
+  // Crouch down (true) or stand back up (false); resolves when the movement is done.
+  crouch(down, speed = 1.25) {
+    if (!this.canCrouch) return Promise.resolve();
+    const A = this.crouchActs;
+    return new Promise(resolve => {
+      this.cr?.resolve();
+      for (const a of Object.values(A)) a.stop();
+      const a = down ? A.in : A.out;
+      a.reset(); a.timeScale = speed; a.setEffectiveWeight(1); a.play();
+      this.crouchGoal = 1;
+      this.cr = { a, phase: down ? 'in' : 'out', t: 0, d: a.getClip().duration / speed, resolve };
+    });
+  }
+  updateCrouch(dt) {
+    const c = this.cr;
+    if (c) {
+      c.t += dt;
+      if (c.t >= c.d && c.phase !== 'idle') {
+        c.resolve();
+        if (c.phase === 'in') {               // stay down: loop the crouched idle
+          c.a.stop();
+          const idle = this.crouchActs.idle; idle.reset(); idle.play();
+          this.cr = { a: idle, phase: 'idle', t: 0, d: Infinity, resolve: () => {} };
+        } else { this.crouchGoal = 0; this.cr = { ...c, phase: 'done', resolve: () => {} }; }
+      }
+    }
+    this.crouchW += (this.crouchGoal - this.crouchW) * smooth(dt, 10);
+    if (this.cr) this.cr.a.setEffectiveWeight(this.crouchW);
+    if (this.crouchW < .01 && this.cr?.phase === 'done') { this.cr.a.stop(); this.cr = null; }
+  }
+
   updateBody(dt) {
     const walking = this.speed > .08;
+    if (this.canCrouch) this.updateCrouch(dt);
     let gGoal = 0;
     if (this.clipG) {
       const g = this.clipG; g.t += dt;
@@ -197,7 +240,7 @@ export class Everyday extends Rigged {
 
     const goal = { idle: walking ? 0 : (this.talking ? .1 : 1), walk: walking ? 1 : 0, talk: !walking && this.talking ? .9 : 0 };
     for (const k in goal) this.weights[k] += (goal[k] - this.weights[k]) * smooth(dt, 5);
-    const rest = 1 - this.gW * .97;
+    const rest = (1 - this.gW * .97) * (1 - (this.crouchW || 0));
     const set = (k, w) => this.actions[k]?.setEffectiveWeight(w * rest);
     set('idle', this.idleKey === 'idle' ? this.weights.idle : 0);
     set('idle2', this.idleKey === 'idle2' ? this.weights.idle : 0);

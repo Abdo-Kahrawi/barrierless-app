@@ -63,6 +63,7 @@ export class Voice {
   // Main dialogue. Background chatter (speakBg) never talks over it: it stops when a main line starts.
   async speak(text, cfg = {}) {
     this.mainBusy = (this.mainBusy || 0) + 1;
+    this.mainCount = (this.mainCount || 0) + 1;
     this.bg?.stop();
     try { await this.speakNow(text, cfg); } finally { this.mainBusy--; }
   }

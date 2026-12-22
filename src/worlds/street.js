@@ -154,8 +154,9 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
     const aw = canvasTex(64, 16, (ctx, W, H) => {
       for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f5f1e6' : opts.awning; ctx.fillRect(i * 8, 0, 8, H); }
     }, [w / 1.2, 1]);
-    const a = new THREE.Mesh(new THREE.BoxGeometry(1.5, .05, w - 1), new THREE.MeshStandardMaterial({ map: aw, roughness: .9 }));
-    a.position.set(fx + dir * .7, 3.25, (z0 + z1) / 2); a.rotation.z = dir * .32; a.castShadow = true; scene.add(a);
+    // above the sign board and its cornice (top at 3.54 m), so the shop's name is never hidden
+    const a = new THREE.Mesh(new THREE.BoxGeometry(1.4, .05, w - 1), new THREE.MeshStandardMaterial({ map: aw, roughness: .9 }));
+    a.position.set(fx + dir * .66, 3.8, (z0 + z1) / 2); a.rotation.z = dir * .3; a.castShadow = true; scene.add(a);
   }
 }
 
@@ -651,34 +652,48 @@ export function buildStreet(scene, { style } = {}) {
   }
 
   // buildings on both sides (the right side leaves room for the family house)
+  // a mix of everyday shops, each kind once, so both sides of the street look different
   const shops = [
-    { sign: 'CAFÉ', awning: '#2f6f4f', shopColor: '#2f4f3f' }, { sign: 'BAKERY', awning: '#b5523b', shopColor: '#6b3a2a' },
-    { sign: 'BOOKS', awning: '#28456b', shopColor: '#243a55' }, { sign: 'FLOWERS', awning: '#b04a7a', shopColor: '#5a2e48' },
-    { sign: 'MARKET', awning: '#c58a2a', shopColor: '#5b4220' }, { sign: 'PHARMACY', awning: '#2f8a6b', shopColor: '#1f4d40' },
-    { sign: 'DELI', awning: '#7a3b2b', shopColor: '#4a2a22' }, { sign: 'BARBER', awning: '#2b4f8a', shopColor: '#243552' },
+    { sign: 'CAFÉ', awning: '#2f6f4f', shopColor: '#2f4f3f' }, { sign: 'SUPERMARKET', awning: null, shopColor: '#1f5f8b' },
+    { sign: 'BAKERY', awning: '#b5523b', shopColor: '#6b3a2a' }, { sign: 'BIKE REPAIR', awning: null, shopColor: '#2b2b2b' },
+    { sign: 'BOOKS', awning: '#28456b', shopColor: '#243a55' }, { sign: 'BUTCHER', awning: '#8a1c1c', shopColor: '#5a1a1a' },
+    { sign: 'FLOWERS', awning: '#b04a7a', shopColor: '#5a2e48' }, { sign: 'HARDWARE', awning: null, shopColor: '#6b4a1a' },
+    { sign: 'PHARMACY', awning: null, shopColor: '#1f4d40' }, { sign: 'LAUNDRY', awning: '#3a7aa8', shopColor: '#2b4a6b' },
+    { sign: 'SHOES', awning: null, shopColor: '#3a2a2a' }, { sign: 'TOYS', awning: '#c58a2a', shopColor: '#7a3a6b' },
+    { sign: 'DELI', awning: '#7a3b2b', shopColor: '#4a2a22' }, { sign: 'OPTICIAN', awning: null, shopColor: '#243552' },
+    { sign: 'ICE CREAM', awning: '#e07aa0', shopColor: '#6b2a4a' }, { sign: 'BARBER', awning: '#2b4f8a', shopColor: '#243552' },
   ];
   const parisShops = [
-    { sign: 'Boulangerie', awning: null, shopColor: '#6b2a2a' }, { sign: 'Pharmacie', awning: null, shopColor: '#1f4d40' },
-    { sign: 'Fromagerie', awning: '#2b4a33', shopColor: '#2b4a33' }, { sign: 'Librairie', awning: '#1d3557', shopColor: '#1d3557' },
-    { sign: 'Fleuriste', awning: '#7a2e3a', shopColor: '#3d3d2b' }, { sign: 'Tabac — Presse', awning: '#9b1c1c', shopColor: '#3a1414' },
-    { sign: 'Bistrot', awning: '#8a1c1c', shopColor: '#3b1d14' }, { sign: 'Épicerie', awning: '#2f5d3a', shopColor: '#24402b' },
+    { sign: 'Boulangerie', awning: null, shopColor: '#6b2a2a' }, { sign: 'Supermarché', awning: null, shopColor: '#1f5f8b' },
+    { sign: 'Fromagerie', awning: '#2b4a33', shopColor: '#2b4a33' }, { sign: 'Réparation Vélos', awning: null, shopColor: '#2b2b2b' },
+    { sign: 'Librairie', awning: '#1d3557', shopColor: '#1d3557' }, { sign: 'Boucherie', awning: '#8a1c1c', shopColor: '#5a1a1a' },
+    { sign: 'Fleuriste', awning: '#7a2e3a', shopColor: '#3d3d2b' }, { sign: 'Quincaillerie', awning: null, shopColor: '#6b4a1a' },
+    { sign: 'Pharmacie', awning: null, shopColor: '#1f4d40' }, { sign: 'Pressing', awning: '#3a7aa8', shopColor: '#2b4a6b' },
+    { sign: 'Tabac — Presse', awning: '#9b1c1c', shopColor: '#3a1414' }, { sign: 'Chaussures', awning: null, shopColor: '#3a2a2a' },
+    { sign: 'Jouets', awning: '#c58a2a', shopColor: '#7a3a6b' }, { sign: 'Épicerie', awning: '#2f5d3a', shopColor: '#24402b' },
+    { sign: 'Opticien', awning: null, shopColor: '#243552' }, { sign: 'Glacier', awning: '#e07aa0', shopColor: '#6b2a4a' },
   ];
   const spanishShops = [
-    { sign: 'Panadería', awning: '#8a3b1c', shopColor: '#5a2a14' }, { sign: 'Farmacia', awning: null, shopColor: '#1f5d3a' },
-    { sign: 'Frutería', awning: '#2f6b2f', shopColor: '#2b4a22' }, { sign: 'Librería', awning: '#1d3557', shopColor: '#1d3557' },
-    { sign: 'Floristería', awning: '#a33a5a', shopColor: '#4a2a35' }, { sign: 'Estanco', awning: '#7a1c1c', shopColor: '#3a1414' },
-    { sign: 'Bar de Tapas', awning: '#b0352a', shopColor: '#4a1a14' }, { sign: 'Ultramarinos', awning: '#2f5d3a', shopColor: '#24402b' },
+    { sign: 'Panadería', awning: '#8a3b1c', shopColor: '#5a2a14' }, { sign: 'Supermercado', awning: null, shopColor: '#1f5f8b' },
+    { sign: 'Frutería', awning: '#2f6b2f', shopColor: '#2b4a22' }, { sign: 'Taller de Bicis', awning: null, shopColor: '#2b2b2b' },
+    { sign: 'Librería', awning: '#1d3557', shopColor: '#1d3557' }, { sign: 'Carnicería', awning: '#8a1c1c', shopColor: '#5a1a1a' },
+    { sign: 'Floristería', awning: '#a33a5a', shopColor: '#4a2a35' }, { sign: 'Ferretería', awning: null, shopColor: '#6b4a1a' },
+    { sign: 'Farmacia', awning: null, shopColor: '#1f5d3a' }, { sign: 'Lavandería', awning: '#3a7aa8', shopColor: '#2b4a6b' },
+    { sign: 'Estanco', awning: '#7a1c1c', shopColor: '#3a1414' }, { sign: 'Zapatería', awning: null, shopColor: '#3a2a2a' },
+    { sign: 'Juguetería', awning: '#c58a2a', shopColor: '#7a3a6b' }, { sign: 'Bar de Tapas', awning: '#b0352a', shopColor: '#4a1a14' },
+    { sign: 'Óptica', awning: null, shopColor: '#243552' }, { sign: 'Heladería', awning: '#e07aa0', shopColor: '#6b2a4a' },
   ];
   if (PARIS) shops.splice(0, shops.length, ...(SPAIN ? spanishShops : parisShops));
   const walls = SPAIN ? ['#e3b673', '#d98c5f', '#eed79a', '#e6a98f', '#efe6d3', '#d7a15c'] : PARIS ? ['#e8dec8', '#e2d6bd', '#ebe3d1', '#ddd0b5', '#e6dbc3'] : ['#d9c7a7', '#c99c7a', '#b9c3c9', '#e2d6c1', '#a56a52', '#c7b08a', '#9fa8a3', '#d4b59a'];
   const trims = SPAIN ? ['#f4efe4', '#fbf6ea'] : PARIS ? ['#f2ecdd', '#efe7d4'] : ['#f3eee3', '#e8dcc4', '#5b5148', '#f1e7d0'];
   let k = 0;
   for (const side of ['right', 'left']) {
+    let j = side === 'left' ? Math.floor(shops.length / 2) : 0;   // the two sides start half a list apart: facing shops differ
     for (let z = -70; z < 100;) {
       const w = 7 + Math.floor(r() * 6);
       if (side === 'right' && z + w > HOUSE.z0 && z < HOUSE.z1) { z = HOUSE.z1; continue; }
       const z1 = side === 'right' && z < HOUSE.z0 && z + w > HOUSE.z0 ? HOUSE.z0 : z + w;
-      let shop = shops[k % shops.length];
+      let shop = shops[j++ % shops.length];
       if (PARIS && side === 'right' && z <= 31 && z1 > 31) shop = SPAIN ? { sign: 'Café Bar La Plaza', awning: '#2f5d3a', shopColor: '#24402b' } : { sign: 'Café des Amis', awning: '#8a1c1c', shopColor: '#3b1d14' };
       const opts = PARIS
         ? { wall: walls[k % walls.length], trim: trims[k % trims.length], brick: false, paris: true, signBg: shop.shopColor, signFg: '#e8c66a', ...shop }

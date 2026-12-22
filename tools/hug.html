@@ -33,6 +33,10 @@ if (q.has('apple')) {                                   // ?apple: "a" holds an 
   const { makeApple } = await import('./src/actors.js');
   const ap = makeApple(); s.add(ap); A.handR.attach(ap); ap.position.set(0, 0, 0); A.holding = ap; A.holdPose('R'); objects.apple = ap;
 }
+if (q.has('ground')) {                                  // ?ground=x,z: an apple called "apple" lying on the ground
+  const { makeApple } = await import('./src/actors.js');
+  const ap = makeApple(); const [gx, gz] = q.get('ground').split(',').map(Number); ap.position.set(gx, .05, gz); s.add(ap); objects.apple = ap;
+}
 const d = new Director({ scene: s, camera: new THREE.PerspectiveCamera(), world: { objects }, actors: { a: A, b: B }, audio: new Proxy({}, { get: () => () => {} }) });
 d.placeCamera({ at: [0, 1.6, 5], look: [0, 1.5, 0] });
 A.look = () => B.focus(); B.look = () => A.focus();
