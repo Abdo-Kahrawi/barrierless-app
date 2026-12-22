@@ -8,6 +8,9 @@ const EASE = {
   in: t => t * t,
 };
 
+// Lines said with a smile: greetings, thanks, nice-to-meet-you, praise, happy emoji (any of the app's languages).
+const FRIENDLY = /😊|🙂|😋|👍|👋|☀|🏠|(?:^|[^\p{L}])(hola|buen[oa]s|encantad[oa]|gracias|muy bien|qué bien|qué rico|pasa|bonjour|salut|enchanté|merci|très bien|hello|hi|nice to meet|thanks|great|welcome)(?=$|[^\p{L}])/iu;
+
 export class Director {
   constructor({ scene, camera, world, actors, ui, voice, audio, sceneName }) {
     Object.assign(this, { scene, camera, world, actors, ui, voice, audio, sceneName });
@@ -208,6 +211,49 @@ export class Director {
 
   async do_face(s) { const a = this.actors[s.who]; if (a.offerTo && a.offerTo !== s.target) await this.settleArm(a); this.faceTo(a, s.target); await this.wait(s.seconds ?? .5); }
 
+  // A part of the scene the learner may watch again (all but their own turn): it runs its steps, then
+  // offers 🔁 "watch again" / ▶️ "carry on" in the scene's language. Watching again puts everyone
+  // (s.people), the camera and the doors back where they were when the part began.
+  async do_part(s) {
+    const people = (s.people || Object.keys(this.actors)).map(n => this.actors[n]).filter(Boolean);
+    const snap = {
+      people: people.map(a => ({ a, p: a.group.position.clone(), yaw: a.group.rotation.y, target: a.targetYaw })),
+      cam: this.camBase.clone(), look: this.lookAt.clone(), lookGoal: this.lookGoal,
+      doors: Object.entries(this.world.doors || {}).map(([k, d]) => [d, d.angle]),
+    };
+    const words = { es: ['Otra vez', 'Seguir'], fr: ['Encore', 'Continuer'], en: ['Again', 'Go on'] }[(this.voice.lang || 'en').slice(0, 2)] || ['Again', 'Go on'];
+    const test = new URLSearchParams(location.search).get('replays');   // test hook: ?replays=1,0,0 (one per part)
+    for (;;) {
+      await this.run(s.steps);
+      let auto = null;
+      if (test != null) { this.replayQueue ??= test.split(','); auto = this.replayQueue.length ? this.replayQueue.shift() === '1' : false; }
+      const again = await this.ui.replayChoice({ again: words[0], go: words[1], seconds: s.seconds || 7, auto });
+      if (!again) return;
+      await this.fade(1);
+      this.voice.stop?.();
+      for (const { a, p, yaw, target } of snap.people) {
+        if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
+        a.speed = 0;
+        a.group.position.copy(p); a.group.rotation.y = yaw; a.targetYaw = target;
+        a.look = null; a.lean = 0; a.leanSide = 0;
+        if (a.release) { a.release('L'); a.release('R'); }
+        this.ui.hideBubble(a, 0);
+      }
+      this.camBase.copy(snap.cam); this.lookAt.copy(snap.look); this.lookGoal = snap.lookGoal;
+      for (const [d, ang] of snap.doors) d.set(ang);
+      await this.wait(.3);
+      await this.fade(0);
+    }
+  }
+  // Fade the view to black (1) or back (0).
+  fade(to, seconds = .35) {
+    let el = document.getElementById('fade');
+    if (!el) { el = document.createElement('div'); el.id = 'fade'; el.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:15;transition:opacity .35s'; document.body.appendChild(el); }
+    el.style.transition = `opacity ${seconds}s`;
+    el.style.opacity = to;
+    return this.wait(seconds);
+  }
+
   async do_camera(s) {
     if (s.look) this.lookGoal = s.look;
     const dur = s.duration ?? 1;
@@ -233,6 +279,12 @@ export class Director {
     if (s.face) this.faceTo(a, s.face);
     if (s.point) this.point(a, s.point);
     this.setLooks(a, s);
+    // friendly words come with a smile, and the one they are said to smiles back a little
+    if (a.smile && (s.smile ?? FRIENDLY.test(s.text))) {
+      a.smile(s.smile || .85, 3.5);
+      const to = this.actors[s.face]; if (to?.smile) setTimeout(() => to.smile(.55, 3), 400);
+    }
+    if (a.laugh && /\b(ja,? ?ja|ha,? ?ha)\b/i.test(s.text)) a.laugh(1.8);
     if (s.highlight) this.highlight(s.highlight, s.highlightSeconds || 3.5);
     if (s.label) {
       // a word labelled on a person sits at chest height, so it doesn't cover their speech bubble
@@ -1044,7 +1096,7 @@ export class Director {
   }
 
   async do_door(s) {
-    const d = this.world.door;
+    const d = s.door ? this.world.doors[s.door] : this.world.door;     // s.door: which house ("11"); default the learner's
     const from = d.angle, to = s.open === false ? 0 : (s.angle ?? 1.6);
     if (to > from) this.audio.creak?.();
     await this.tween(s.seconds || 1.4, k => d.set(from + (to - from) * k));

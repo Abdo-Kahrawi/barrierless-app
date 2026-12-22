@@ -142,6 +142,10 @@ export class Everyday extends Rigged {
       this.sitActs[k] = a;
     }
     this.seated = false; this.seatW = 0;
+    // Facial expressions from the head's blend shapes (smile, cheeks, eye squint), where the model has them.
+    this.faceMeshes = [];
+    model.traverse(n => { if (n.isMesh && n.morphTargetDictionary && n.morphTargetInfluences) this.faceMeshes.push(n); });
+    this.smileW = 0; this.laughW = 0; this.smileGoal = 0; this.smileUntil = 0; this.laughUntil = 0; this.smileBase = .14;
 
     // Bind-pose measurements (T-pose): bone axes, head forward, arm lengths, height.
     model.updateMatrixWorld(true);
@@ -219,7 +223,13 @@ export class Everyday extends Rigged {
   // sit down on / get up from a chair: the body moves to the seat spot over the transition
   sit(on = true) { this.seated = on; }
 
+  // A smile for a while (amount 0..1), or a laugh: a broad smile, squinting eyes, the jaw bouncing.
+  smile(amount = .8, seconds = 2.5) { this.smileGoal = Math.max(amount, this.smileUntil > this.clock ? this.smileGoal : 0); this.smileUntil = (this.clock || 0) + seconds; }
+  laugh(seconds = 1.6) { this.laughUntil = (this.clock || 0) + seconds; this.smile(1, seconds + 1.5); }
+
   gesture(name, seconds = 1.6) {
+    if (name === 'laugh') this.laugh(Math.max(1.4, seconds));
+    else if (['wave', 'thumbsUp', 'welcome', 'beckon', 'nod'].includes(name)) this.smile(name === 'nod' ? .5 : .8, seconds + 1.2);
     // seated: only seated clips (a standing clip would stand the legs up); the rest is procedural
     const a = this.seated ? this.sitActs[name] : this.gestureActions[name];
     if (this.seated && !a) return super.gesture(name, seconds);
@@ -437,11 +447,13 @@ export class Everyday extends Rigged {
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
       const want = this.jawHold != null ? this.jawHold
+        : this.laughW > .05 && !this.talking ? this.laughW * (.12 + .2 * Math.abs(Math.sin(time * 13)))
         : this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1))
         : this.chewing ? .45 * Math.max(0, Math.sin(time * 9.4)) : 0;
       this.jawOpen += (want - this.jawOpen) * smooth(dt, 18);
       b.jaw.quaternion.copy(this.rest.jaw.q).multiply(_jawQ.setFromAxisAngle(JAW_AXIS, this.jawOpen * JAW_MAX));
     }
+    this.updateExpression(dt, time);
     this.blinkAt -= dt;
     if (this.blinkAt < 0) { this.blink = .15; this.blinkAt = 2 + Math.random() * 4; }
     const k = this.blink > 0 ? Math.sin(clamp(1 - (this.blink -= dt) / .15, 0, 1) * Math.PI) : 0;
@@ -452,6 +464,29 @@ export class Everyday extends Rigged {
     }
   }
 }
+// Blend shapes used for expressions, and how much of each a full smile (s) or laugh (l) uses.
+const EXPRESSION = [
+  ['HB_07_MouthSmile', .85, 1], ['AU_12_LipCornerPuller', .8, 1],
+  ['AK_44_MouthSmileLeft', .8, 1], ['AK_45_MouthSmileRight', .8, 1],
+  ['SR_34_Mouth_Smile_Left', .5, .8], ['SR_35_Mouth_Smile_Right', .5, .8],
+  ['AU_06_CheekRaiser', .6, 1], ['AK_07_CheekSquintLeft', .5, .9], ['AK_08_CheekSquintRight', .5, .9],
+  ['AK_19_EyeSquintLeft', .18, .45], ['AK_20_EyeSquintRight', .18, .45],
+  ['AK_28_MouthDimpleLeft', .3, .3], ['AK_29_MouthDimpleRight', .3, .3],
+  ['AK_48_MouthUpperUpLeft', 0, .25], ['AK_49_MouthUpperUpRight', 0, .25], ['AU_25_LipsPart', .1, .3],
+];
+Everyday.prototype.updateExpression = function (dt, time) {
+  this.clock = time;
+  if (!this.faceMeshes.length) return;
+  const goal = time < this.smileUntil ? this.smileGoal : this.smileBase;
+  spring(this, 'smileW', goal, dt, 5);
+  spring(this, 'laughW', time < this.laughUntil ? 1 : 0, dt, 7);
+  const sm = clamp(this.smileW, 0, 1), la = clamp(this.laughW, 0, 1);
+  for (const m of this.faceMeshes) {
+    if (!m.userData.expr) m.userData.expr = EXPRESSION.map(([k, s, l]) => [m.morphTargetDictionary[`blendShape1.${k}`] ?? m.morphTargetDictionary[k], s, l]).filter(e => e[0] != null);
+    for (const [i, s, l] of m.userData.expr) m.morphTargetInfluences[i] = Math.min(1, sm * s + la * (l - s));
+  }
+};
+
 // Hand-local directions (3ds Max biped): x runs along the fingers, +y is the palm side
 // (fingers curl about +z toward +y). Units are the model's centimetres.
 const PALM = new THREE.Vector3(0, 1, 0), GRIP_OUT = 4.6;

@@ -82,6 +82,25 @@ export class UI {
     }, 1400);
   }
 
+  // After a part of a scene: "watch again" or "carry on". Resolves true to replay. If the learner does
+  // nothing it carries on by itself after `seconds` (the bar under "carry on" runs down).
+  replayChoice({ again = 'Otra vez', go = 'Seguir', seconds = 7, auto } = {}) {
+    let el = document.getElementById('replay');
+    if (!el) { el = document.createElement('div'); el.id = 'replay'; document.body.appendChild(el); }
+    el.innerHTML = `<button class="again"><span class="ico">🔁</span>${again}</button><button class="go"><span class="ico">▶️</span>${go}<span class="bar"></span></button>`;
+    el.classList.remove('hidden');
+    const bar = el.querySelector('.bar');
+    bar.animate([{ width: '100%' }, { width: '0%' }], { duration: seconds * 1000, easing: 'linear', fill: 'forwards' });
+    return new Promise(resolve => {
+      let done = false;
+      const end = v => { if (done) return; done = true; el.classList.add('hidden'); clearTimeout(t); resolve(v); };
+      const t = setTimeout(() => end(false), auto != null ? 600 : seconds * 1000);
+      if (auto != null) setTimeout(() => end(!!auto), 500);
+      el.querySelector('.again').onclick = () => end(true);
+      el.querySelector('.go').onclick = () => end(false);
+    });
+  }
+
   // Fallback when there is no speech recognition (e.g. Firefox) or no microphone.
   typeAnswer() {
     const form = document.getElementById('typed'), input = document.getElementById('typed-input');

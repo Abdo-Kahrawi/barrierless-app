@@ -16,7 +16,10 @@ function rng(seed) {
 }
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...extra });
 const ROAD_Y = -.15;
-const HOUSE = { z0: -1, z1: 7, doorZ: 3, front: 5 };
+const HOUSE = { z0: -1, z1: 7, doorZ: 3, front: 5, num: '12' };
+// the neighbours at number 11, just before it along the pavement (someone visits them first)
+const HOUSE11 = { z0: 7, z1: 15, doorZ: 11, front: 5, num: '11', tint: true };
+const HOUSES_Z = [HOUSE.z0, HOUSE11.z1];
 let PARIS = false;   // set by buildStreet: European old-town street (Paris or Madrid) instead of a generic city
 let SPAIN = false;   // Madrid variant: warm stucco, terracotta roofs, Spanish signs
 
@@ -503,17 +506,18 @@ function bench(scene, x, z, rotY) {
   scene.add(g);
 }
 
-// The family house: brick, a recessed front door that swings open onto a warm hallway.
-function house(scene) {
-  const r = rng(77);
-  const { z0, z1, doorZ, front } = HOUSE;
+// A family house: brick, a recessed front door that swings open onto a warm hallway.
+// spec: { z0, z1, doorZ, front, num, tint } (tint: the neighbours' house, in other colours)
+function house(scene, spec = HOUSE) {
+  const r = rng(spec.tint ? 78 : 77);
+  const { z0, z1, doorZ, front } = spec;
   const H = 9.5, doorW = 1.05, doorH = 2.25, depth = .35;
-  const bt = SPAIN ? canvasTex(256, 256, (ctx, W, Hh) => noiseFill(ctx, W, Hh, '#dcae6a', .07, r))
+  const bt = SPAIN ? canvasTex(256, 256, (ctx, W, Hh) => noiseFill(ctx, W, Hh, spec.tint ? '#ecd2a8' : '#dcae6a', .07, r))
   : PARIS ? canvasTex(256, 256, (ctx, W, Hh) => {
-    noiseFill(ctx, W, Hh, '#e4d9c2', .05, r);
+    noiseFill(ctx, W, Hh, spec.tint ? '#d6cbb0' : '#e4d9c2', .05, r);
     ctx.strokeStyle = 'rgba(120,105,80,.22)';
     for (let y = 0; y < Hh; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); for (let x = (y / 32 % 2) * 64; x < W; x += 128) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke(); } }
-  }) : brickTex('#9b4a36', r);
+  }) : brickTex(spec.tint ? '#8a5a40' : '#9b4a36', r);
   const brick = (w, h) => {
     const t = bt.clone(); t.needsUpdate = true; t.repeat.set(w / 2, h / 2);
     return new THREE.MeshStandardMaterial({ map: t, roughness: .95 });
@@ -528,25 +532,26 @@ function house(scene) {
   box(front, front + depth, 0, H, z0, dz0 - .2, brick(dz0 - .2 - z0, H));
   box(front, front + depth, 0, H, dz1 + .2, z1, brick(z1 - dz1 - .2, H));
   box(front, front + depth, doorH + .35, H, dz0 - .2, dz1 + .2, brick(1.5, H - doorH));
-  // the rest of the house, leaving a hallway (z 1.6..4.4, x up to 9) behind the door
-  const back = std(SPAIN ? '#d3a462' : PARIS ? '#d9ceb6' : '#8a4a38');
-  box(front + depth, 15, 0, H, z0, 1.6, back);
-  box(front + depth, 15, 0, H, 4.4, z1, back);
-  box(9, 15, 0, H, 1.6, 4.4, back);
-  box(front + depth, 9, 3, H, 1.6, 4.4, back);
+  // the rest of the house, leaving a hallway (doorZ ± 1.4, x up to 9) behind the door
+  const ha = doorZ - 1.4, hb = doorZ + 1.4;
+  const back = std(SPAIN ? (spec.tint ? '#e2c69c' : '#d3a462') : PARIS ? '#d9ceb6' : '#8a4a38');
+  box(front + depth, 15, 0, H, z0, ha, back);
+  box(front + depth, 15, 0, H, hb, z1, back);
+  box(9, 15, 0, H, ha, hb, back);
+  box(front + depth, 9, 3, H, ha, hb, back);
   // hallway inside: wooden floor, cream walls, a picture, warm light
   const cream = std('#efe3cc', { roughness: .9, side: THREE.DoubleSide });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2.8), std('#9b6b43', { roughness: .6 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(7.1, .005, 3); scene.add(floor);
-  for (const z of [1.62, 4.38]) { const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3), cream); wall.position.set(7.1, 1.5, z); scene.add(wall); }
-  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3), cream); backWall.rotation.y = -Math.PI / 2; backWall.position.set(8.98, 1.5, 3); scene.add(backWall);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2.8), cream); ceil.rotation.x = Math.PI / 2; ceil.position.set(7.1, 2.99, 3); scene.add(ceil);
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(.04, .6, .8), std('#3b2a1a')); frame.position.set(8.95, 1.7, 3); scene.add(frame);
-  const art = new THREE.Mesh(new THREE.PlaneGeometry(.68, .48), std('#6f9bb8')); art.rotation.y = -Math.PI / 2; art.position.set(8.92, 1.7, 3); scene.add(art);
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.1), std('#8c2f39')); rug.rotation.x = -Math.PI / 2; rug.position.set(7, .01, 3); scene.add(rug);
-  const warm = new THREE.PointLight('#ffcf8a', 6, 7, 1.6); warm.position.set(7.2, 2.6, 3); scene.add(warm);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(7.1, .005, doorZ); scene.add(floor);
+  for (const z of [ha + .02, hb - .02]) { const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3), cream); wall.position.set(7.1, 1.5, z); scene.add(wall); }
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3), cream); backWall.rotation.y = -Math.PI / 2; backWall.position.set(8.98, 1.5, doorZ); scene.add(backWall);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2.8), cream); ceil.rotation.x = Math.PI / 2; ceil.position.set(7.1, 2.99, doorZ); scene.add(ceil);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(.04, .6, .8), std('#3b2a1a')); frame.position.set(8.95, 1.7, doorZ); scene.add(frame);
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(.68, .48), std(spec.tint ? '#b8866f' : '#6f9bb8')); art.rotation.y = -Math.PI / 2; art.position.set(8.92, 1.7, doorZ); scene.add(art);
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.1), std('#8c2f39')); rug.rotation.x = -Math.PI / 2; rug.position.set(7, .01, doorZ); scene.add(rug);
+  const warm = new THREE.PointLight('#ffcf8a', 6, 7, 1.6); warm.position.set(7.2, 2.6, doorZ); scene.add(warm);
   const shade = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std('#f2e2bf', { emissive: '#ffd58a', emissiveIntensity: .8, side: THREE.DoubleSide }));
-  shade.position.set(7.2, 2.75, 3); shade.rotation.x = Math.PI; scene.add(shade);
+  shade.position.set(7.2, 2.75, doorZ); shade.rotation.x = Math.PI; scene.add(shade);
 
   // door frame, door (pivots on its hinge), handle, transom window
   const trim = std('#f1ece2', { roughness: .6 });
@@ -556,11 +561,11 @@ function house(scene) {
   const transom = new THREE.Mesh(new THREE.BoxGeometry(.04, .22, doorW), new THREE.MeshPhysicalMaterial({ color: '#ffe3a8', emissive: '#ffcf8a', emissiveIntensity: .6, roughness: .1 }));
   transom.position.set(front + .2, doorH + .24, doorZ); scene.add(transom);
   const hinge = new THREE.Group(); hinge.position.set(front + depth - .05, 0, dz0); scene.add(hinge);
-  const doorM = std(SPAIN ? '#5a3a1e' : PARIS ? '#1e3a5f' : '#1f4d3a', { roughness: .45 });
+  const doorM = std(spec.tint ? (SPAIN ? '#2f5a3a' : PARIS ? '#6b1e2a' : '#2a3550') : SPAIN ? '#5a3a1e' : PARIS ? '#1e3a5f' : '#1f4d3a', { roughness: .45 });
   const door = new THREE.Mesh(new THREE.BoxGeometry(.06, doorH, doorW), doorM);
   door.position.set(0, doorH / 2, doorW / 2); door.castShadow = true; hinge.add(door);
   for (const [y, hgt] of [[.55, .7], [1.5, .9]]) for (const zz of [.27, .78]) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(.02, hgt, .36), std(SPAIN ? '#6b4626' : PARIS ? '#24456e' : '#24583f', { roughness: .45 }));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.02, hgt, .36), doorM);
     panel.position.set(-.035, y, zz); hinge.add(panel);
   }
   const knob = new THREE.Mesh(new THREE.SphereGeometry(.035, 12, 10), std('#c9a54a', { metalness: .9, roughness: .25 }));
@@ -572,7 +577,7 @@ function house(scene) {
     ctx.fillStyle = SPAIN ? '#f6f0e1' : PARIS ? '#1d4f91' : '#1f4d3a'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = SPAIN ? '#1f4f8f' : PARIS ? '#ffffff' : '#f1e6c8';
     if (SPAIN) { ctx.strokeStyle = '#1f4f8f'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, w - 8, h - 8); }
     else if (PARIS) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, w - 10, h - 10); }
-    ctx.font = 'bold 44px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('12', w / 2, h / 2 + 2);
+    ctx.font = 'bold 44px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(spec.num, w / 2, h / 2 + 2);
   });
   const num = new THREE.Mesh(new THREE.PlaneGeometry(.48, .24), new THREE.MeshStandardMaterial({ map: plate, emissive: '#ffffff', emissiveIntensity: .15, emissiveMap: plate }));
   num.rotation.y = -Math.PI / 2; num.position.set(front - .01, 1.9, dz1 + .45); scene.add(num);
@@ -585,7 +590,7 @@ function house(scene) {
   }
   const mat = new THREE.Mesh(new THREE.BoxGeometry(.6, .02, .9), std('#7a5a35', { roughness: 1 })); mat.position.set(front - .35, .01, doorZ); scene.add(mat);
   const glassM = new THREE.MeshPhysicalMaterial({ color: '#2d3d4a', roughness: .08, metalness: .3 });
-  for (let fl = 0; fl < 3; fl++) for (const z of fl === 0 ? [.3, 5.7] : [.3, 3, 5.7]) {
+  for (let fl = 0; fl < 3; fl++) for (const z of fl === 0 ? [z0 + 1.3, z1 - 1.3] : [z0 + 1.3, doorZ, z1 - 1.3]) {
     const y = fl === 0 ? 1.3 : 1.3 + fl * 3;
     box(front - .06, front + .02, y - .1, y + 1.7, z - .7, z + .7, trim);
     const pane = new THREE.Mesh(new THREE.BoxGeometry(.02, 1.55, 1.25), glassM); pane.position.set(front - .07, y + .75, z); scene.add(pane);
@@ -691,8 +696,8 @@ export function buildStreet(scene, { style } = {}) {
     let j = side === 'left' ? Math.floor(shops.length / 2) : 0;   // the two sides start half a list apart: facing shops differ
     for (let z = -70; z < 100;) {
       const w = 7 + Math.floor(r() * 6);
-      if (side === 'right' && z + w > HOUSE.z0 && z < HOUSE.z1) { z = HOUSE.z1; continue; }
-      const z1 = side === 'right' && z < HOUSE.z0 && z + w > HOUSE.z0 ? HOUSE.z0 : z + w;
+      if (side === 'right' && z + w > HOUSES_Z[0] && z < HOUSES_Z[1]) { z = HOUSES_Z[1]; continue; }
+      const z1 = side === 'right' && z < HOUSES_Z[0] && z + w > HOUSES_Z[0] ? HOUSES_Z[0] : z + w;
       let shop = shops[j++ % shops.length];
       if (PARIS && side === 'right' && z <= 31 && z1 > 31) shop = SPAIN ? { sign: 'Café Bar La Plaza', awning: '#2f5d3a', shopColor: '#24402b' } : { sign: 'Café des Amis', awning: '#8a1c1c', shopColor: '#3b1d14' };
       const opts = PARIS
@@ -714,13 +719,13 @@ export function buildStreet(scene, { style } = {}) {
     obstacles.push({ x: 2.35, z, r: .15 });
   }
   for (let z = -53; z < 100; z += 14) {
-    if (Math.abs(z - HOUSE.doorZ) < 3) continue;
+    if (Math.abs(z - HOUSE.doorZ) < 3 || Math.abs(z - HOUSE11.doorZ) < 3) continue;
     streetTree(scene, 2.65, z, r); streetTree(scene, -5.6, z + 3, r);
     obstacles.push({ x: 2.65, z, r: .3 });
   }
   if (!PARIS) bench(scene, 4.5, 33, -Math.PI / 2);
-  bench(scene, -7.4, 20, Math.PI / 2); bench(scene, 4.5, 12, -Math.PI / 2);
-  obstacles.push({ x: 4.5, z: 33, r: .6 }, { x: 4.5, z: 12, r: .6 });
+  bench(scene, -7.4, 20, Math.PI / 2); bench(scene, 4.5, 17.2, -Math.PI / 2);
+  obstacles.push({ x: 4.5, z: 33, r: .6 }, { x: 4.5, z: 17.2, r: .6 });
   for (const [x, z] of [[2.5, 26], [-5.4, 9], [2.5, -12]]) {
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(.25, .22, .9, 14), std('#2f4a3a', { metalness: .3 })); bin.position.set(x, .45, z); bin.castShadow = true; scene.add(bin);
   }
@@ -749,14 +754,16 @@ export function buildStreet(scene, { style } = {}) {
     }
   }
 
-  const door = house(scene);
+  const door = house(scene), door11 = house(scene, HOUSE11);
   return {
     objects: {},
     door,
+    doors: { '12': door, '11': door11 },
     obstacles,
     ambience: 'street',
     targets: {
       door: () => new THREE.Vector3(HOUSE.front, 1.6, HOUSE.doorZ),
+      door11: () => new THREE.Vector3(HOUSE11.front, 1.6, HOUSE11.doorZ),
       house: () => new THREE.Vector3(HOUSE.front, 4, HOUSE.doorZ),
     },
     update(t, dt = 0) {
