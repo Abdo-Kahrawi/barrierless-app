@@ -106,7 +106,12 @@ export class Director {
     throw new Error(`Unknown target: ${t}`);
   }
 
-  async run(steps) { for (const s of steps) await this.step(s); }
+  // A list of steps in order. Steps started inside a part belong to that time through it: if the part
+  // is replayed meanwhile, whatever was still going on from before (a run with more legs, say) stops.
+  async run(steps) {
+    const token = this.partToken;
+    for (const s of steps) { if (token?.dead) return; await this.step(s); }
+  }
 
   async step(s) {
     // "nowait": start the step and move on (e.g. people walking off while you go to the door).
@@ -223,13 +228,17 @@ export class Director {
     };
     const words = { es: ['Otra vez', 'Seguir'], fr: ['Encore', 'Continuer'], en: ['Again', 'Go on'] }[(this.voice.lang || 'en').slice(0, 2)] || ['Again', 'Go on'];
     const test = new URLSearchParams(location.search).get('replays');   // test hook: ?replays=1,0,0 (one per part)
+    const outer = this.partToken;
     for (;;) {
+      this.partToken = { dead: false };
       await this.run(s.steps);
+      const token = this.partToken; this.partToken = outer;
       let auto = null;
       if (test != null) { this.replayQueue ??= test.split(','); auto = this.replayQueue.length ? this.replayQueue.shift() === '1' : false; }
       const again = await this.ui.replayChoice({ again: words[0], go: words[1], seconds: s.seconds || 7, auto });
       if (!again) return;
       await this.fade(1);
+      token.dead = true;                                               // leftovers of the last time through stop
       this.voice.stop?.();
       for (const { a, p, yaw, target } of snap.people) {
         if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
@@ -503,8 +512,10 @@ export class Director {
         const grip = o.userData.handle.clone();
         return { grip, shape: 'pinch', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
       }
-      // a glass: round its side facing the right hand, half way up
-      const c = o.getWorldPosition(new V()), dir = a.shoulderWorld('R').sub(c).setY(0).normalize();
+      // a glass: from the right-hand side (as seen by the person), half way up, palm toward the glass,
+      // so lifted to the mouth the hand is beside it, not between the glass and the face
+      const c = o.getWorldPosition(new V()), toC = c.clone().sub(a.group.position).setY(0).normalize();
+      const dir = new V().crossVectors(toC, new V(0, 1, 0)).normalize().multiplyScalar(-1).addScaledVector(toC, -.35).normalize();
       const grip = o.worldToLocal(c.clone().addScaledVector(dir, rad + .012)).setY(h * .45);
       return { grip, shape: 'grip', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
     }
@@ -697,22 +708,29 @@ export class Director {
     const hold = this.holdOf(o, a);
     if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape);
     a.lean = .3;
-    a.look = () => this.pos('you');
     const from = o.position.clone(), y0 = from.y;
-    const to = () => { const c = this.pos('you'); const p = a.shoulderWorld('R'); return p.lerp(c, .55).add(new V(0, -.25, 0)); };
-    await this.tween(.9, k => o.position.lerpVectors(from, to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)));
-    await this.wait(.4);
-    a.handPose.R = 'open';
-    o.userData.held = false;
-    if (s.place) {                                                     // you take it and put it down in front of you
-      const p0 = o.position.clone(), q0 = o.quaternion.clone(), qUp = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, o.rotation.y, 0));
-      const end = new V(s.place[0], y0, s.place[1]);
-      a.release('R'); a.lean = 0; a.look = null;
-      await this.tween(.9, k => { o.position.lerpVectors(p0, end, k).add(new V(0, Math.sin(k * Math.PI) * .06, 0)); o.quaternion.slerpQuaternions(q0, qUp, k); });
+    if (s.place) {                                                     // carried over and set down in front of you, in hand all the way
+      a.look = () => o.getWorldPosition(new V());
+      const end = new V(s.place[0], s.placeY ?? y0, s.place[1]);        // placeY: when it was on a plate and goes on the bare table
+      await this.tween(1.1, k => o.position.lerpVectors(from, end, k).add(new V(0, Math.sin(k * Math.PI) * .07, 0)));
       this.audio.clink?.();
-      o.userData.yours = true;
+      await this.wait(.25);
+      a.handPose.R = 'open';
+      await this.wait(.25);
+      a.release('R'); a.lean = 0; a.look = () => this.pos('you');
+      o.userData.held = false; o.userData.yours = true;
+      setTimeout(() => { if (a.look) a.look = null; }, 1200);
       return;
     }
+    // held out to you, within arm's reach so it stays in the hand, until you take it
+    a.look = () => this.pos('you');
+    const reach = .5;
+    const to = () => { const sh = a.shoulderWorld('R'), c = this.pos('you'); const d = c.sub(sh); d.y = 0; d.normalize(); return sh.addScaledVector(d, reach).add(new V(0, -.22, 0)); };
+    const gripW = () => o.localToWorld(hold.grip.clone()).sub(o.position);   // grip point, relative to the object's origin
+    await this.tween(.9, k => { const g0 = from.clone().add(gripW()); const p = g0.lerp(to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)); o.position.copy(p).sub(gripW()); });
+    await this.wait(.5);
+    a.handPose.R = 'open';
+    o.userData.held = false;
     await this.do_give({ object: s.object });
     a.release('R'); a.lean = 0;
     a.look = null;
@@ -1102,9 +1120,50 @@ export class Director {
     await this.tween(s.seconds || 1.4, k => d.set(from + (to - from) * k));
   }
 
-  async do_knock() {
-    for (let i = 0; i < 3; i++) { this.audio.knock?.(); await this.wait(.28); }
+  // Three knocks. With s.who and s.door (a target such as "door11"), that person knocks with a fist:
+  // the hand comes up to the door and raps it, a knock sound each time the knuckles touch.
+  async do_knock(s = {}) {
+    const a = s.who && this.actors[s.who];
+    if (!a?.setIK) {
+      for (let i = 0; i < 3; i++) { this.audio.knock?.(); await this.wait(.28); }
+      return this.wait(.4);
+    }
+    const V = THREE.Vector3;
+    const door = this.pos(s.door || 'door');                         // the outer face of the door, at chest height
+    const g = a.group.position, toward = door.clone().sub(g).setY(0).normalize();
+    const side = new V(0, 1, 0).cross(toward).normalize();             // to the person's left
+    const hit = new V(door.x, 0, door.z).addScaledVector(toward, -.03).addScaledVector(side, -.12).setY(a.H * .82);
+    let back = .1;                                                     // how far the knuckles are off the door
+    a.look = () => hit.clone();
+    a.handPose.R = 'fist';
+    if (a.palm) a.palm.R = () => toward.clone().multiplyScalar(-1).add(new V(0, -.2, 0));   // knuckles toward the door
+    a.setIK('R', () => hit.clone().addScaledVector(toward, -back), [-.5, -1, -.3]);
+    await this.wait(.55);
+    for (let i = 0; i < 3; i++) {
+      await this.tween(.11, k => { back = .1 - .1 * k; });
+      this.audio.knock?.();
+      await this.tween(.15, k => { back = .1 * k; });
+    }
+    await this.wait(.25);
+    a.release('R'); a.look = null;
     await this.wait(.4);
+  }
+
+  // Look at a wristwatch: the forearm comes up across the body at chin height, the back of the wrist
+  // turned up, the head bends to it; a worried face. (A watch is put on that wrist if there isn't one.)
+  async do_checkWatch(s) {
+    const V = THREE.Vector3, a = this.actors[s.who];
+    a.addWatch?.('L');
+    a.worry?.((s.seconds || 1.8) + 1.5);
+    const fwd = () => new V(Math.sin(a.group.rotation.y), 0, Math.cos(a.group.rotation.y));
+    const left = () => new V(0, 1, 0).cross(fwd()).normalize();
+    const wrist = () => a.focus().addScaledVector(fwd(), .3).addScaledVector(left(), .02).add(new V(0, -.27, 0));
+    a.setIK('L', wrist, [.9, -.6, -.2]);                               // elbow out to the side, forearm across
+    a.handPose.L = 'relaxed';
+    if (a.palm) a.palm.L = () => new V(0, -1, 0).addScaledVector(fwd(), -.35);   // back of the wrist up, toward the eyes
+    a.look = () => (a.watch ? a.watch.getWorldPosition(new V()) : wrist());
+    await this.wait(s.seconds || 1.8);
+    a.release('L'); a.look = null;
   }
 
   async do_give(s) {

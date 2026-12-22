@@ -742,7 +742,7 @@ export function buildStreet(scene, { style } = {}) {
   // parked cars along the kerb, and traffic in two lanes
   const carColors = ['#c0c3c7', '#f2f2ef', '#1d1e20', '#2a3a55', '#5c6066', '#6e1e22', '#9aa0a6', '#3d4a3a', '#e6e2d8', '#8a2a1f', '#3b5f86', '#c9b28a'];
   for (let z = -50; z < 90; z += 6 + r() * 4) {
-    if (r() < .3 || Math.abs(z - 14) < 4) continue;
+    if (r() < .3 || Math.abs(z - 14) < 4 || Math.abs(z - 37) < 3.5) continue;   // gaps: the zebra crossing, and where people cross by the café
     const c = makeCar(carColors[Math.floor(r() * carColors.length)], r); c.position.set(1.0, ROAD_Y, z); scene.add(c);
   }
   const traffic = [];

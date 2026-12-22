@@ -43,7 +43,7 @@ const spring = (o, k, goal, dt, w) => {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Clip names in assets/anim/rocketbox.json, per body type (m_ / f_ prefix).
-const CLIPS = { idle: 'idle_breathe_01', idle2: 'idle_breathe_02', walk: 'walk_neutral_01', talk: 'gestic_talk_neutral_01' };
+const CLIPS = { idle: 'idle_breathe_01', idle2: 'idle_breathe_02', walk: 'walk_neutral_01', run: 'run_neutral_01', talk: 'gestic_talk_neutral_01' };
 const SIT_CLIPS = { idle: 'sit_table_idle_neutral_01', shrug: 'sit_table_gestic_shrug_01', think: 'sit_table_gestic_thoughtful' };
 const GESTURE_CLIPS = { wave: 'wave_01', nod: 'gestic_listen_accept_01', shake: 'gestic_listen_deny_01', shrug: 'gestic_shrug_01' };
 
@@ -145,7 +145,7 @@ export class Everyday extends Rigged {
     // Facial expressions from the head's blend shapes (smile, cheeks, eye squint), where the model has them.
     this.faceMeshes = [];
     model.traverse(n => { if (n.isMesh && n.morphTargetDictionary && n.morphTargetInfluences) this.faceMeshes.push(n); });
-    this.smileW = 0; this.laughW = 0; this.smileGoal = 0; this.smileUntil = 0; this.laughUntil = 0; this.smileBase = .14;
+    this.smileW = 0; this.laughW = 0; this.worryW = 0; this.smileGoal = 0; this.smileUntil = 0; this.laughUntil = 0; this.worryUntil = 0; this.smileBase = .12;
 
     // Bind-pose measurements (T-pose): bone axes, head forward, arm lengths, height.
     model.updateMatrixWorld(true);
@@ -192,7 +192,7 @@ export class Everyday extends Rigged {
     this.rest = {};
     for (const k of ['jaw', 'lidTop_l', 'lidTop_r', 'lidBot_l', 'lidBot_r']) if (b[k]) this.rest[k] = { q: b[k].quaternion.clone(), p: b[k].position.clone() };
 
-    this.weights = { idle: 1, walk: 0, talk: 0 };
+    this.weights = { idle: 1, walk: 0, run: 0, talk: 0 };
     this.idleKey = Math.random() < .5 ? 'idle' : 'idle2';
     this.clipG = null;                 // the gesture clip playing now
     this.gW = 0; this.gFading = [];
@@ -224,8 +224,24 @@ export class Everyday extends Rigged {
   sit(on = true) { this.seated = on; }
 
   // A smile for a while (amount 0..1), or a laugh: a broad smile, squinting eyes, the jaw bouncing.
-  smile(amount = .8, seconds = 2.5) { this.smileGoal = Math.max(amount, this.smileUntil > this.clock ? this.smileGoal : 0); this.smileUntil = (this.clock || 0) + seconds; }
-  laugh(seconds = 1.6) { this.laughUntil = (this.clock || 0) + seconds; this.smile(1, seconds + 1.5); }
+  // Smiles are kept gentle (a big toothy smile looks wrong on these faces): amount is capped.
+  smile(amount = .8, seconds = 2.5) { amount = Math.min(amount, 1) * SMILE_MAX; this.smileGoal = Math.max(amount, this.smileUntil > this.clock ? this.smileGoal : 0); this.smileUntil = (this.clock || 0) + seconds; }
+  laugh(seconds = 1.6) { this.smile(1, seconds + 1.5); }
+  // Worried: inner brows up, mouth a little tight, no smile.
+  worry(seconds = 2.5) { this.worryUntil = (this.clock || 0) + seconds; this.smileUntil = 0; }
+  // A wristwatch (strap and face) on the back of a wrist.
+  addWatch(side = 'L') {
+    const hand = this.bones[`hand_${side.toLowerCase()}`]; if (!hand || this.watch) return;
+    const w = new THREE.Group();
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(3.5, .6, 6, 18), new THREE.MeshStandardMaterial({ color: '#2a2018', roughness: .7 }));
+    strap.rotation.y = Math.PI / 2; strap.scale.set(1, 1, .8); w.add(strap);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, .8, 20), new THREE.MeshStandardMaterial({ color: '#d8d2c4', metalness: .6, roughness: .3 }));
+    face.position.set(0, -3.5, 0); w.add(face);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, .85, 20), new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: .2 }));
+    glass.position.set(0, -3.55, 0); w.add(glass);
+    w.position.set(-1.2, 0, 0);                     // at the wrist, over the cuff, on the forearm (hand-local cm; +y is the palm side)
+    hand.add(w); this.watch = w;
+  }
 
   gesture(name, seconds = 1.6) {
     if (name === 'laugh') this.laugh(Math.max(1.4, seconds));
@@ -303,7 +319,8 @@ export class Everyday extends Rigged {
     this.gFading = this.gFading.filter(f => f.k > 0);
     this.gW = Math.min(1, gSum);
 
-    const goal = { idle: walking ? 0 : (this.talking ? .1 : 1), walk: walking ? 1 : 0, talk: !walking && this.talking ? .9 : 0 };
+    const running = walking && this.speed > 2.1 && !!this.actions.run;      // a real run (where the body type has the clip)
+    const goal = { idle: walking ? 0 : (this.talking ? .1 : 1), walk: walking && !running ? 1 : 0, run: running ? 1 : 0, talk: !walking && this.talking ? .9 : 0 };
     for (const k in goal) spring(this.weights, k, goal[k], dt, 7);
     spring(this, 'seatW', this.seated && this.sitActs.idle ? 1 : 0, dt, 6);
     const rest = (1 - this.gW * .97) * (1 - (this.crouchW || 0)) * (1 - this.seatW);
@@ -312,9 +329,11 @@ export class Everyday extends Rigged {
     set('idle', this.idleKey === 'idle' ? this.weights.idle : 0);
     set('idle2', this.idleKey === 'idle2' ? this.weights.idle : 0);
     set('walk', this.weights.walk);
+    set('run', this.weights.run);
     set('talk', this.weights.talk);
     // walkBack: stepping backwards (still facing the same way) plays the walk in reverse
     if (this.actions.walk) this.actions.walk.timeScale = (walking ? clamp(this.speed / 1.3, .6, 1.8) : 1) * (this.walkBack ? -1 : 1);
+    if (this.actions.run) this.actions.run.timeScale = clamp(this.speed / 3.4, .75, 1.3);
     // Every frame we bend bones on top of the animation (head look, arm reach, wrists, fingers,
     // lean, stance). The mixer only rewrites a bone when its animated value changed since last
     // frame, and these clips are 15 fps: on the frames in between our previous bend would stay on
@@ -447,7 +466,6 @@ export class Everyday extends Rigged {
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
       const want = this.jawHold != null ? this.jawHold
-        : this.laughW > .05 && !this.talking ? this.laughW * (.12 + .2 * Math.abs(Math.sin(time * 13)))
         : this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1))
         : this.chewing ? .45 * Math.max(0, Math.sin(time * 9.4)) : 0;
       this.jawOpen += (want - this.jawOpen) * smooth(dt, 18);
@@ -465,25 +483,33 @@ export class Everyday extends Rigged {
   }
 }
 // Blend shapes used for expressions, and how much of each a full smile (s) or laugh (l) uses.
+// Gentle smile: the blend shapes it uses and how much of each at full; SMILE_MAX caps how far it goes.
+const SMILE_MAX = .45;
 const EXPRESSION = [
-  ['HB_07_MouthSmile', .85, 1], ['AU_12_LipCornerPuller', .8, 1],
-  ['AK_44_MouthSmileLeft', .8, 1], ['AK_45_MouthSmileRight', .8, 1],
-  ['SR_34_Mouth_Smile_Left', .5, .8], ['SR_35_Mouth_Smile_Right', .5, .8],
-  ['AU_06_CheekRaiser', .6, 1], ['AK_07_CheekSquintLeft', .5, .9], ['AK_08_CheekSquintRight', .5, .9],
-  ['AK_19_EyeSquintLeft', .18, .45], ['AK_20_EyeSquintRight', .18, .45],
-  ['AK_28_MouthDimpleLeft', .3, .3], ['AK_29_MouthDimpleRight', .3, .3],
-  ['AK_48_MouthUpperUpLeft', 0, .25], ['AK_49_MouthUpperUpRight', 0, .25], ['AU_25_LipsPart', .1, .3],
+  ['HB_07_MouthSmile', .85], ['AU_12_LipCornerPuller', .8], ['AK_44_MouthSmileLeft', .8], ['AK_45_MouthSmileRight', .8],
+  ['AU_06_CheekRaiser', .6], ['AK_07_CheekSquintLeft', .5], ['AK_08_CheekSquintRight', .5],
+  ['AK_19_EyeSquintLeft', .18], ['AK_20_EyeSquintRight', .18], ['AK_28_MouthDimpleLeft', .3], ['AK_29_MouthDimpleRight', .3],
+];
+const WORRY = [
+  ['AK_03_BrowInnerUp', .9], ['AU_01_InnerBrowRaiser', .6], ['AU_04_BrowLowerer', .25],
+  ['AK_30_MouthFrownLeft', .35], ['AK_31_MouthFrownRight', .35], ['AK_36_MouthPressLeft', .3], ['AK_37_MouthPressRight', .3],
 ];
 Everyday.prototype.updateExpression = function (dt, time) {
   this.clock = time;
   if (!this.faceMeshes.length) return;
-  const goal = time < this.smileUntil ? this.smileGoal : this.smileBase;
+  const worried = time < this.worryUntil;
+  const goal = worried ? 0 : time < this.smileUntil ? this.smileGoal : this.smileBase;
   spring(this, 'smileW', goal, dt, 5);
-  spring(this, 'laughW', time < this.laughUntil ? 1 : 0, dt, 7);
-  const sm = clamp(this.smileW, 0, 1), la = clamp(this.laughW, 0, 1);
+  spring(this, 'worryW', worried ? 1 : 0, dt, 6);
+  const sm = clamp(this.smileW, 0, 1), wo = clamp(this.worryW, 0, 1);
+  const idx = (m, k) => m.morphTargetDictionary[`blendShape1.${k}`] ?? m.morphTargetDictionary[k];
   for (const m of this.faceMeshes) {
-    if (!m.userData.expr) m.userData.expr = EXPRESSION.map(([k, s, l]) => [m.morphTargetDictionary[`blendShape1.${k}`] ?? m.morphTargetDictionary[k], s, l]).filter(e => e[0] != null);
-    for (const [i, s, l] of m.userData.expr) m.morphTargetInfluences[i] = Math.min(1, sm * s + la * (l - s));
+    if (!m.userData.expr) {
+      m.userData.expr = EXPRESSION.map(([k, s]) => [idx(m, k), s]).filter(e => e[0] != null);
+      m.userData.worry = WORRY.map(([k, s]) => [idx(m, k), s]).filter(e => e[0] != null);
+    }
+    for (const [i, s] of m.userData.expr) m.morphTargetInfluences[i] = sm * s;
+    for (const [i, s] of m.userData.worry) m.morphTargetInfluences[i] = wo * s;
   }
 };
 

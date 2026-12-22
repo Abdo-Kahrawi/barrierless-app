@@ -317,8 +317,8 @@ export function buildHome(scene) {
   const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.42, top + .03, -.08); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.25, top + .035, -.3); shadows(basket); scene.add(basket);
   const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.25, top + .06, -.3); shadows(loaf); scene.add(loaf); objects.pan = loaf;
-  const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(.42, top + .1, .36); scene.add(jug);
-  const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(.42, top + .07, .36); scene.add(jj);
+  const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(-.48, top + .1, -.33); scene.add(jug);
+  const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(-.48, top + .07, -.33); scene.add(jj);
   objects.naranjas = bowl;
 
   // ---- steam over the hot drinks (it fades while a cup is lifted)
