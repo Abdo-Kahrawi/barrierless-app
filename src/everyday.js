@@ -97,7 +97,17 @@ export class Everyday extends Rigged {
 
     // animation (set up first so the bind pose is replaced by a standing pose before we measure)
     this.mixer = new THREE.AnimationMixer(model);
-    const clip = name => { const d = clips[`${sex}_${name}`]; return d ? makeClip(name, d) : null; };
+    // The clips were captured on adult bodies: a shorter body (a teenager) would float with its
+    // hips at adult height, so the root's height is scaled by how much lower this body's hips are.
+    const idleRoot = clips[`${sex}_${CLIPS.idle}`]?.tracks.find(t => t.n === 'Bip01.position');
+    const bindY = raw.Bip01?.position.y || 0;
+    this.rootScale = idleRoot && bindY && bindY / idleRoot.v[1] < .93 ? bindY / idleRoot.v[1] : 1;
+    const clip = name => {
+      const d = clips[`${sex}_${name}`]; if (!d) return null;
+      if (this.rootScale === 1 || name.startsWith('sit_')) return makeClip(name, d);   // seated: the chair sets the height
+      const rs = this.rootScale;
+      return makeClip(name, { ...d, tracks: d.tracks.map(t => t.n === 'Bip01.position' ? { ...t, v: t.v.map(x => x * rs) } : t) });
+    };
     this.actions = {};
     for (const [k, n] of Object.entries(CLIPS)) {
       const c = clip(n); if (!c) continue;
@@ -452,6 +462,7 @@ const HAND_POSES = {
   open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },
   grip: { c: [[.35, .35, .25], [.75, .7, .45], [.8, .72, .45], [.85, .75, .45], [.9, .78, .45]], s: .25 },
   cup: { c: [[.2, .2, .1], [.35, .4, .25], [.35, .4, .25], [.4, .45, .25], [.45, .45, .25]], s: .1 },
+  pinch: { c: [[.3, .35, .3], [.5, .55, .4], [.55, .6, .4], [.75, .8, .5], [.85, .85, .5]], s: .35 },     // holding a slice by its edge
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
   point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
   fist: { c: [[.6, .6, .4], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },

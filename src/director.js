@@ -429,7 +429,7 @@ export class Director {
   }
 
   // Reach for an object on the table and take hold of it at `grip` (a point in the object's own space).
-  async takeHold(a, o, grip, palm) {
+  async takeHold(a, o, grip, palm, shape = 'grip') {
     const V = THREE.Vector3;
     a.look = () => o.getWorldPosition(new V());
     a.lean = .18;
@@ -437,8 +437,39 @@ export class Director {
     a.handPose.R = 'open';
     if (a.palm) a.palm.R = palm;
     await this.wait(.8);
-    a.handPose.R = 'grip';
+    a.handPose.R = shape;
     await this.wait(.2);
+  }
+  // How to hold food: a churro round its far end, palm down; a slice of toast pinched at its far
+  // edge, thumb on top and fingers under it, the palm facing into the slice.
+  holdOf(o, a) {
+    const V = THREE.Vector3;
+    if (o.userData.kind === 'cup') {                                   // round the side nearest the person, half way up
+      const { height: h = .09, radius: rad = .04 } = o.userData;
+      const c = o.getWorldPosition(new V()), dir = a.group.position.clone().sub(c).setY(0).normalize();
+      const grip = o.worldToLocal(c.clone().addScaledVector(dir, rad + .012)).setY(h * .45);
+      return { grip, shape: 'grip', palm: () => o.getWorldPosition(new V()).sub(o.localToWorld(grip.clone())).setY(0).normalize() };
+    }
+    if (o.userData.kind === 'flat') {
+      const half = o.userData.half || .055;
+      return { grip: new V(half - .012, 0, 0), shape: 'pinch',
+        palm: () => new V(-1, -.45, 0).normalize().applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())) };
+    }
+    return { grip: new V(.075 * .75, 0, 0), shape: 'grip', palm: () => new V(0, -1, 0) };
+  }
+  // An orientation whose local x is `dir` and whose local y (the top of a slice) stays as near
+  // `up` as it can, so flat food never rolls onto its edge.
+  frameFrom(dir, up = new THREE.Vector3(0, 1, 0)) {
+    const x = dir.clone().normalize(), y = up.clone().addScaledVector(x, -up.dot(x));
+    if (y.lengthSq() < 1e-6) y.set(0, 0, 1);
+    y.normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+  }
+  // Ease a liquid down from its level to `to` over `seconds` (it sinks while you swallow).
+  async drain(o, to, seconds) {
+    const set = o.userData.setLevel; if (!set) return this.wait(seconds);
+    const from = o.userData.level ?? 1;
+    await this.tween(seconds, k => set(from + (to - from) * k));
   }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
@@ -493,8 +524,7 @@ export class Director {
         continue;
       }
       this.audio.sip?.();
-      if (o.userData.juice) o.userData.juice.scale.y = Math.max(.35, o.userData.juice.scale.y - .2);
-      await this.wait(.7);
+      await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .17), .7);
       a.jawHold = null;
       await this.tween(.45, k => pose(lip().lerp(ready(), k), .85 - .75 * k));
       await this.wait(.35);
@@ -511,23 +541,26 @@ export class Director {
   async do_taste(s) {
     const V = THREE.Vector3, Q = THREE.Quaternion;
     const a = this.actors[s.who], o = this.world.objects[s.object];
-    const half = o.userData.kind === 'stick' ? .075 : .055;          // object's long axis is its local x
-    const gripL = new V(half * .75, 0, 0), biteL = new V(-half, 0, 0);
+    const flat = o.userData.kind === 'flat';
+    const half = flat ? (o.userData.half || .055) : .075;            // object's long axis is its local x
+    const hold = this.holdOf(o);
+    const gripL = hold.grip;
+    let biteL = flat ? o.userData.biteAt.clone() : new V(-half, 0, 0);
     const home = o.position.clone(), homeQ = o.quaternion.clone();
     if (!o.userData.held) {
-      await this.takeHold(a, o, gripL, () => new V(0, -1, 0));
+      await this.takeHold(a, o, gripL, hold.palm, hold.shape);
       o.userData.held = true;
     }
     a.lean = .05;
     const F = () => this.faceFrame(a);
     // pose: the bite end at p, the object pointing from p back toward the hand along `dir`
     const pose = (p, dir) => {
-      o.quaternion.copy(new Q().setFromUnitVectors(new V(1, 0, 0), dir.clone().normalize()));
+      o.quaternion.copy(this.frameFrom(dir));
       o.position.copy(p).sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion));
     };
     const biteNow = () => o.localToWorld(biteL.clone());
     const dirNow = () => o.localToWorld(gripL.clone()).sub(biteNow()).normalize();
-    const outDir = () => { const f = F(); return f.fwd.clone().multiplyScalar(.75).addScaledVector(f.up, -.55).addScaledVector(f.side, .25); };
+    const outDir = () => { const f = F(); return flat ? f.fwd.clone().addScaledVector(f.up, -.3).addScaledVector(f.side, .3) : f.fwd.clone().multiplyScalar(.75).addScaledVector(f.up, -.55).addScaledVector(f.side, .25); };
     const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .13).addScaledVector(f.up, -.07); };
     const bite = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, -.004).addScaledVector(f.up, -.012); };
     const path = async (seconds, from, to, d0, d1) => this.tween(seconds, k => pose(from().clone().lerp(to(), k), d0().clone().lerp(d1(), k)));
@@ -557,13 +590,17 @@ export class Director {
       a.jawHold = .5;
       this.audio.crunch(.7);
       await this.wait(.2);
-      // the bitten end is gone: shorten it from that end (the hand end stays put)
-      const g0 = o.localToWorld(gripL.clone());
-      o.scale.x *= .78;
-      if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
-      o.position.add(g0.sub(o.localToWorld(gripL.clone())));
+      if (flat) {                                                      // a bite-shaped piece is gone from the slice
+        o.userData.bite(); biteL = o.userData.biteAt.clone();
+      } else {                                                         // the bitten end is gone: shorten it from that end (the hand end stays put)
+        const g0 = o.localToWorld(gripL.clone());
+        o.scale.x *= .78;
+        if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
+        o.position.add(g0.sub(o.localToWorld(gripL.clone())));
+      }
       a.jawHold = null; a.chewing = true;
-      await path(.4, bite, ready, outDir, outDir);
+      const after = biteNow();                                         // (the next bite point is a little further in)
+      await path(.4, () => after, ready, outDir, outDir);
       await this.wait(i < (s.bites || 1) - 1 ? 1.3 : .4);
     }
     if (s.keep) {                                                      // keep it in hand, lowered
@@ -578,7 +615,7 @@ export class Director {
     // back onto the plate, flat
     await this.tween(.7, k => {
       o.position.lerpVectors(pr.clone().sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion)), mid(), k);
-      o.quaternion.slerpQuaternions(new Q().setFromUnitVectors(new V(1, 0, 0), dr), homeQ, k);
+      o.quaternion.slerpQuaternions(this.frameFrom(dr), homeQ, k);
     });
     o.userData.held = false;
     await this.putBack(a, o, homeP, homeQ, .25);
@@ -586,23 +623,169 @@ export class Director {
     setTimeout(() => { a.chewing = false; }, 1600);
   }
 
-  // Pass something across the table to the learner (it ends up in front of the camera).
+  // Pass something across the table to the learner. It ends up in front of the camera ("in your
+  // hand"), or with s.place: [x, z] set down on the table at your place.
   async do_pass(s) {
     const V = THREE.Vector3;
     const a = this.actors[s.who], o = this.world.objects[s.object];
-    const half = o.userData.kind === 'stick' ? .075 : .055;
-    if (!o.userData.held) await this.takeHold(a, o, new V(half * .75, 0, 0), () => new V(0, -1, 0));
+    if (o.userData.yours) return;                                      // already in front of you
+    const hold = this.holdOf(o, a);
+    if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape);
     a.lean = .3;
     a.look = () => this.pos('you');
-    const from = o.position.clone(), fromQ = o.quaternion.clone();
+    const from = o.position.clone(), y0 = from.y;
     const to = () => { const c = this.pos('you'); const p = a.shoulderWorld('R'); return p.lerp(c, .55).add(new V(0, -.25, 0)); };
-    await this.tween(.9, k => o.position.lerpVectors(from, to(), k));
+    await this.tween(.9, k => o.position.lerpVectors(from, to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)));
     await this.wait(.4);
     a.handPose.R = 'open';
     o.userData.held = false;
+    if (s.place) {                                                     // you take it and put it down in front of you
+      const p0 = o.position.clone(), q0 = o.quaternion.clone(), qUp = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, o.rotation.y, 0));
+      const end = new V(s.place[0], y0, s.place[1]);
+      a.release('R'); a.lean = 0; a.look = null;
+      await this.tween(.9, k => { o.position.lerpVectors(p0, end, k).add(new V(0, Math.sin(k * Math.PI) * .06, 0)); o.quaternion.slerpQuaternions(q0, qUp, k); });
+      this.audio.clink?.();
+      o.userData.yours = true;
+      return;
+    }
     await this.do_give({ object: s.object });
     a.release('R'); a.lean = 0;
     a.look = null;
+  }
+
+  // ---- the learner eats and drinks (first person: the food comes up to the camera).
+  // Points are in camera space: x right, y up, z toward the viewer; the mouth is just under the view.
+  youMouth() { return new THREE.Vector3(0, -.075, -.13); }   // just below the bottom edge of the view
+  // Take hold of a dish "in your hand": it keeps where it is on screen, then moves with the view.
+  youTake(o) {
+    if (o.parent !== this.camera) this.camera.attach(o);
+    o.userData.held = true;
+  }
+  // Put it back down on the table at a world point (x, z), upright.
+  async youPutDown(o, x, z, y) {
+    this.scene.attach(o);
+    const p0 = o.position.clone(), q0 = o.quaternion.clone();
+    const e = new THREE.Euler().setFromQuaternion(q0, 'YXZ');
+    const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, e.y, 0));
+    const end = new THREE.Vector3(x, y, z);
+    await this.tween(.8, k => { o.position.lerpVectors(p0, end, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * .05, 0)); o.quaternion.slerpQuaternions(q0, q1, k); });
+    this.audio.clink?.();
+    o.userData.held = false;
+  }
+
+  // You eat: s.object (a churro or a slice of toast, in your hand or on your plate), s.dip: a cup to
+  // dip it in first, s.bites (default 2), s.plate: [x, z] where it goes down afterwards.
+  async do_youTaste(s) {
+    const V = THREE.Vector3, cam = this.camera;
+    const o = this.world.objects[s.object];
+    const flat = o.userData.kind === 'flat';
+    const half = flat ? (o.userData.half || .055) : .075;
+    const gripL = flat ? new V(half - .012, 0, 0) : new V(half * .75, 0, 0);
+    let biteL = flat ? o.userData.biteAt.clone() : new V(-half, 0, 0);
+    const y0 = o.getWorldPosition(new V()).y;
+    this.youTake(o);
+    const camUp = () => new V(0, 1, 0);
+    const local = w => cam.worldToLocal(w.clone());
+    // pose in camera space: the bite end at p, the food pointing from p toward the hand along dir
+    const pose = (p, dir) => {
+      o.quaternion.copy(this.frameFrom(dir, camUp()));
+      o.position.copy(p).sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion));
+    };
+    const biteNow = () => o.position.clone().add(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion));
+    const dirNow = () => gripL.clone().sub(biteL).multiply(o.scale).applyQuaternion(o.quaternion).normalize();
+    const outDir = () => flat ? new V(.35, -.3, -1).normalize() : new V(.75, -.35, -.6).normalize();
+    const ready = () => this.youMouth().add(new V(.03, -.005, -.19));   // held up in view, about to bite
+    const bite = () => this.youMouth();
+    const path = (seconds, from, to, d0, d1) => this.tween(seconds, k => pose(from().clone().lerp(to(), k), d0().clone().lerp(d1(), k)));
+    const p0 = biteNow(), dd0 = dirNow();
+    if (s.dip) {                                                       // over the cup, down into the chocolate, out again
+      const cupO = this.world.objects[s.dip], ch = cupO.userData.height || .09;
+      const top = () => local(cupO.getWorldPosition(new V()).add(new V(0, ch + .07, 0)));
+      const inCup = () => local(cupO.getWorldPosition(new V()).add(new V(0, ch * .5, 0)));
+      const down = () => local(cam.getWorldPosition(new V()).add(new V(.05, 1, .05))).normalize();   // world up, in camera space
+      await path(.8, () => p0, top, () => dd0, down);
+      await path(.4, top, inCup, down, down);
+      if (!o.userData.dipped && !flat) {
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(.0125, .0125, .045, 12), new THREE.MeshStandardMaterial({ color: '#3a1a0c', roughness: .25 }));
+        tip.rotation.z = Math.PI / 2; tip.position.copy(biteL).add(new V(.02, 0, 0)); o.add(tip); o.userData.dipped = tip;
+      }
+      this.audio.sip?.();
+      await this.wait(.4);
+      await path(.35, inCup, top, down, down);
+      const p1 = biteNow(), d1 = dirNow();
+      await path(.7, () => p1, ready, () => d1, outDir);
+    } else {
+      await path(.8, () => p0, ready, () => dd0, outDir);
+    }
+    const bites = s.bites || 2;
+    for (let i = 0; i < bites; i++) {
+      await path(.35, ready, bite, outDir, outDir);
+      this.audio.crunch(.9);
+      await this.wait(.15);
+      if (flat) { o.userData.bite(); biteL = o.userData.biteAt.clone(); }
+      else {
+        const g0 = gripL.clone().multiply(o.scale).applyQuaternion(o.quaternion).add(o.position);
+        o.scale.x *= .75;
+        if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
+        o.position.add(g0.sub(gripL.clone().multiply(o.scale).applyQuaternion(o.quaternion).add(o.position)));
+      }
+      const after = biteNow();
+      await path(.45, () => after, ready, outDir, outDir);
+      this.audio.chew?.();
+      await this.wait(i < bites - 1 ? 1.1 : .5);
+      if (s.dip && !flat && i < bites - 1) {                           // dip again before the next bite
+        const cupO = this.world.objects[s.dip], ch = cupO.userData.height || .09;
+        const top = () => local(cupO.getWorldPosition(new V()).add(new V(0, ch + .07, 0)));
+        const inCup = () => local(cupO.getWorldPosition(new V()).add(new V(0, ch * .5, 0)));
+        const down = () => local(cam.getWorldPosition(new V()).add(new V(.05, 1, .05))).normalize();
+        const r0 = biteNow(), e0 = dirNow();
+        await path(.6, () => r0, top, () => e0, down);
+        await path(.35, top, inCup, down, down);
+        this.audio.sip?.();
+        await this.wait(.3);
+        await path(.35, inCup, top, down, down);
+        const r1 = biteNow(), e1 = dirNow();
+        await path(.6, () => r1, ready, () => e1, outDir);
+      }
+    }
+    const [px, pz] = s.plate || [.6, 0];
+    await this.youPutDown(o, px, pz, y0 > .9 ? .79 : Math.max(y0, .79));
+  }
+
+  // You drink: lift the cup or glass to your mouth, tip it, sip (the level goes down as you
+  // drink), put it back down. s.sips (default 2), s.hot: the first sip is only a careful taste.
+  async do_youDrink(s) {
+    const V = THREE.Vector3, Q = THREE.Quaternion;
+    const o = this.world.objects[s.object];
+    const home = o.getWorldPosition(new V());
+    this.youTake(o);
+    const q0 = o.quaternion.clone(), p0 = o.position.clone();
+    const h = o.userData.height || .1;
+    // the cup's base sits below the lip; tipping it toward you (about the camera's x axis)
+    const pose = (lip, tilt) => {
+      o.quaternion.copy(new Q().setFromAxisAngle(new V(1, 0, 0), tilt).multiply(q0));
+      const rim = new V(0, h, 0).applyQuaternion(o.quaternion).add(new V(0, 0, (o.userData.radius || .04)));
+      o.position.copy(lip).sub(rim);
+    };
+    const near = this.youMouth().add(new V(.05, .05, -.2));          // the rim up in view, before the sip
+    const lip = this.youMouth().add(new V(0, -.005, -.01));
+    const startRim = p0.clone().add(new V(0, h, 0).applyQuaternion(q0)).add(new V(0, 0, o.userData.radius || .04));
+    await this.tween(.8, k => pose(startRim.clone().lerp(near, k), .15 * k));
+    const sips = s.sips || 2;
+    for (let i = 0; i < sips; i++) {
+      const careful = s.hot && i === 0;
+      await this.tween(.45, k => pose(near.clone().lerp(lip, k), .15 + (careful ? .45 : .9) * k));
+      this.audio.sip?.();
+      await this.drain(o, Math.max(.25, (o.userData.level ?? 1) - (careful ? .05 : .16)), careful ? .35 : .8);
+      await this.tween(.4, k => pose(lip.clone().lerp(near, k), (careful ? .6 : 1.05) - (careful ? .45 : .9) * k));
+      await this.wait(.5);
+    }
+    this.scene.attach(o);
+    const p1 = o.position.clone(), q1 = o.quaternion.clone();
+    const qUp = new Q().setFromEuler(new THREE.Euler(0, new THREE.Euler().setFromQuaternion(q1, 'YXZ').y, 0));
+    await this.tween(.8, k => { o.position.lerpVectors(p1, home, k).add(new V(0, Math.sin(k * Math.PI) * .04, 0)); o.quaternion.slerpQuaternions(q1, qUp, k); });
+    this.audio.clink?.();
+    o.userData.held = false;
   }
 
   async do_offer(s) {

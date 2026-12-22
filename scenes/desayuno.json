@@ -10,8 +10,8 @@
       "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.82}},
     "antonio": {"avatar": "Male_Adult_05", "type": "human", "build": "m", "seat": "padre", "at": [0, 0, 0],
       "voice": {"names": ["Jorge", "Rocko", "Reed"], "pitch": 0.9, "rate": 0.82}},
-    "diego": {"avatar": "Male_Adult_12", "type": "human", "build": "m", "seat": "hijo", "at": [0, 0, 0],
-      "voice": {"names": ["Eddy", "Juan", "Reed"], "pitch": 1.1, "rate": 0.85}}
+    "diego": {"avatar": "Male_Child_01", "type": "human", "build": "m", "seat": "hijo", "at": [0, 0, 0],
+      "voice": {"names": ["Eddy", "Juan", "Reed"], "pitch": 1.3, "rate": 0.88}}
   },
   "steps": [
     {"do": "wait", "seconds": 1.2},
@@ -39,19 +39,43 @@
     {"do": "drink", "who": "diego", "object": "zumo"},
     {"do": "say", "who": "diego", "text": "Y el zumo 🍊 está frío 🧊. ¡Qué rico! 😋", "face": "antonio", "label": {"target": "zumo", "word": "frío 🧊", "seconds": 3.5}},
 
-    {"do": "ask", "who": "carmen", "text": "Y tú, ¿qué comes? 🙂", "retryText": "¿Churros 🍫 o pan 🍞?", "label": {"target": "carmen", "word": "¿qué comes?", "seconds": 4}, "retries": 1, "record": "what you eat",
+    {"do": "ask", "who": "carmen", "text": "Y tú, ¿qué comes? 🙂", "retryText": "¿Churros con chocolate 🍫 o tostada con tomate 🍅?", "label": {"target": "carmen", "word": "¿qué comes?", "seconds": 4}, "retries": 1, "record": "what you eat",
       "branches": {
-        "churros": {"match": ["churro", "churros", "chocolate", "dulce"], "steps": [
-          {"do": "say", "who": "diego", "text": "¡Churros! 😋", "face": "you", "gesture": "thumbsUp"},
+        "churros": {"match": ["churro", "churros", "chocolate", "dulce", "dulces"], "steps": [
+          {"do": "say", "who": "diego", "text": "¡Churros con chocolate! 😋", "face": "you", "gesture": "thumbsUp"},
           {"do": "pass", "who": "antonio", "object": "churro2"},
-          {"do": "say", "who": "antonio", "text": "¡Toma! Un churro para ti.", "face": "you", "label": {"target": "churro2", "word": "un churro", "seconds": 3}}
+          {"do": "say", "who": "antonio", "text": "¡Toma! Un churro para ti.", "face": "you", "label": {"target": "churro2", "word": "un churro", "seconds": 3}},
+          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.6, 0.2]},
+          {"do": "say", "who": "carmen", "text": "Y el chocolate 🍫. ¡Moja el churro!", "face": "you", "gesture": "nod", "label": {"target": "chocolate2", "word": "el chocolate 🍫", "seconds": 3.5}},
+          {"do": "youTaste", "object": "churro2", "dip": "chocolate2", "bites": 2, "plate": [0.6, 0]}
         ]},
-        "pan": {"match": ["pan", "tostada", "tomate", "bread", "toast"], "steps": [
-          {"do": "say", "who": "carmen", "text": "¿Pan? ¡Muy bien! Toma 🍞.", "face": "you", "gesture": "nod"},
-          {"do": "pass", "who": "carmen", "object": "pan"},
-          {"do": "say", "who": "carmen", "text": "Pan con tomate 🍅. ¡Sin mucha sal! 🧂", "face": "you", "gesture": "laugh", "label": {"target": "pan", "word": "pan 🍞", "seconds": 3}}
+        "tostada": {"match": ["tostada", "tostadas", "tomate", "pan", "toast", "bread"], "steps": [
+          {"do": "say", "who": "carmen", "text": "¿Una tostada con tomate 🍅? ¡Muy bien!", "face": "you", "gesture": "nod"},
+          {"do": "pass", "who": "carmen", "object": "tostada2", "place": [0.6, 0]},
+          {"do": "say", "who": "carmen", "text": "Toma. ¡Sin mucha sal! 🧂", "face": "you", "gesture": "laugh", "label": {"target": "tostada2", "word": "una tostada 🍞", "seconds": 3.5}},
+          {"do": "youTaste", "object": "tostada2", "bites": 2, "plate": [0.6, 0]}
         ]}
       }, "fallback": "churros"},
+
+    {"do": "ask", "who": "antonio", "text": "¿Y qué bebes? 🥤", "retryText": "¿Zumo 🍊, café ☕ o chocolate 🍫?", "label": {"target": "antonio", "word": "¿qué bebes? 🥤", "seconds": 4}, "retries": 1, "record": "what you drink",
+      "branches": {
+        "zumo": {"match": ["zumo", "naranja", "juice", "orange"], "steps": [
+          {"do": "say", "who": "diego", "text": "¡Zumo de naranja 🍊! Está frío 🧊.", "face": "you", "gesture": "thumbsUp", "label": {"target": "zumo2", "word": "el zumo 🍊", "seconds": 3.5}},
+          {"do": "youDrink", "object": "zumo2", "sips": 2}
+        ]},
+        "cafe": {"match": ["café", "cafe", "coffee", "cafecito"], "steps": [
+          {"do": "say", "who": "antonio", "text": "¿Café? ¡Muy bien! ☕", "face": "you", "gesture": "nod"},
+          {"do": "pass", "who": "antonio", "object": "cafe2", "place": [0.5, -0.1]},
+          {"do": "say", "who": "antonio", "text": "¡Cuidado! Está muy caliente 🔥.", "face": "you", "gesture": "palmNo", "label": {"target": "cafe2", "word": "caliente 🔥", "seconds": 3.5}},
+          {"do": "youDrink", "object": "cafe2", "hot": true, "sips": 2}
+        ]},
+        "chocolate": {"match": ["chocolate", "cacao", "chocolatito"], "steps": [
+          {"do": "say", "who": "carmen", "text": "¿Chocolate? ¡Qué rico! 🍫", "face": "you", "gesture": "nod"},
+          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.6, 0.2]},
+          {"do": "say", "who": "diego", "text": "¡Está caliente 🔥, pero muy rico! 😋", "face": "you", "label": {"target": "chocolate2", "word": "el chocolate 🍫", "seconds": 3.5}},
+          {"do": "youDrink", "object": "chocolate2", "hot": true, "sips": 2}
+        ]}
+      }, "fallback": "zumo"},
 
     {"do": "ask", "who": "carmen", "text": "¿Está rico? 😋", "retryText": "¿Rico 😋? ¿Sí o no?", "label": {"target": "carmen", "word": "rico 😋", "seconds": 4}, "retries": 1, "record": "you saying rico",
       "branches": {

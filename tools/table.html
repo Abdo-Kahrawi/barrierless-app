@@ -1,0 +1,20 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0">
+<!-- Dev viewer for the breakfast table: ?bites=2&juice=.5&coffee=.4&cam=x,y,z&at=x,y,z -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildHome } from './src/worlds/home.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene();
+const w = buildHome(s);
+for (let i = 0; i < +(q.get('bites') || 2); i++) { w.objects.tostada.userData.bite(); w.objects.tostada2.userData.bite(); }
+w.objects.zumo.userData.setLevel(+(q.get('juice') || .5));
+w.objects.cafe2.userData.setLevel(+(q.get('coffee') || .4));
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .02, 50);
+cam.position.set(...(q.get('cam') || '0.1,1.15,0.75').split(',').map(Number)); cam.lookAt(...(q.get('at') || '-0.1,0.78,0.25').split(',').map(Number));
+w.update(1);
+r.render(s, cam);
+document.title = 'ok';
+</script></body></html>
