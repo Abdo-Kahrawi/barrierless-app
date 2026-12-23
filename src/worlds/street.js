@@ -265,17 +265,21 @@ function bollard(scene, x, z) {
   const b = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .9, 10), std('#4a2c22', { metalness: .4, roughness: .5 }));
   b.position.set(x, .45, z); b.castShadow = true; scene.add(b);
 }
-function cafeTerrace(scene, z0, z1, r) {
+// Café tables along the wall, each with a chair at either end facing it. A set is 1.75 m long
+// (table .6, chairs drawn up just clear of it), so 2.1 m apart leaves room to walk between sets.
+const TERRACE_Z = [28.4, 30.5, 32.6];
+function cafeTerrace(scene, r) {
+  r();   // (there used to be one more table: keeps the rest of the street as it was)
   const wicker = std('#b98d55', { roughness: .8 }), metal = std('#2b2b2b', { metalness: .6, roughness: .4 });
-  const marble = std('#f1ede4', { roughness: .3 });
-  for (let z = z0; z < z1; z += 1.5) {
+  const marble = std('#f1ede4', { roughness: .3 }), r2 = rng(5);
+  for (const z of TERRACE_Z) {
     const t = new THREE.Group(); t.position.set(4.35, 0, z);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .03, 20), marble); top.position.y = .72; t.add(top);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .7, 8), metal); leg.position.y = .36; t.add(leg);
     const foot = new THREE.Mesh(new THREE.CylinderGeometry(.18, .2, .03, 12), metal); foot.position.y = .02; t.add(foot);
     if (r() < .6) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(.04, .03, .06, 10), std('#fff')); cup.position.set(.08, .77, 0); t.add(cup); }
-    for (const s of [-1, 1]) {   // two bistro chairs facing the street
-      const c = new THREE.Group(); c.position.set(-.05, 0, s * .45); c.rotation.y = -Math.PI / 2 + s * .3;
+    for (const s of [-1, 1]) {   // two bistro chairs facing each other across the table, not quite square to it
+      const c = new THREE.Group(); c.position.set(0, 0, s * .62); c.rotation.y = (s > 0 ? Math.PI : 0) + (r2() - .5) * .3;
       const seat = new THREE.Mesh(new THREE.BoxGeometry(.4, .05, .4), wicker); seat.position.y = .46; c.add(seat);
       const back = new THREE.Mesh(new THREE.BoxGeometry(.4, .4, .04), wicker); back.position.set(0, .7, -.2); c.add(back);
       for (const [lx, lz] of [[-.17, -.17], [.17, -.17], [-.17, .17], [.17, .17]]) {
@@ -491,7 +495,8 @@ function streetTree(scene, x, z, r) {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.9 + r() * .4, 2), leaf);
     b.position.set((r() - .5) * 1.2, 3.6 + r() * 1.0, (r() - .5) * 1.2); b.scale.y = .85; t.add(b);
   }
-  const grate = new THREE.Mesh(new THREE.BoxGeometry(1.1, .02, 1.1), std('#2a2a2a', { metalness: .5 })); grate.position.y = .01; t.add(grate);
+  const grate = new THREE.Mesh(new THREE.BoxGeometry(.98, .02, .98), std('#2a2a2a', { metalness: .5 })); grate.position.y = .002;   // clear of the kerb: level with it, the two flicker
+  t.add(grate);
   t.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(t);
 }
@@ -636,9 +641,22 @@ export function buildStreet(scene, { style } = {}) {
   const road = new THREE.Mesh(new THREE.PlaneGeometry(7, 200), new THREE.MeshStandardMaterial({ map: asphalt, roughness: .95 }));
   road.rotation.x = -Math.PI / 2; road.position.set(-1.5, ROAD_Y, 15); road.receiveShadow = true; scene.add(road);
   const paving = canvasTex(256, 256, (ctx, w, h) => {
-    noiseFill(ctx, w, h, '#b9b4ab', .08, r);
-    ctx.strokeStyle = 'rgba(60,55,50,.35)'; ctx.lineWidth = 2;
-    for (let i = 0; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 64); ctx.lineTo(w, i * 64); ctx.stroke(); ctx.beginPath(); ctx.moveTo(i * 64, 0); ctx.lineTo(i * 64, h); ctx.stroke(); }
+    noiseFill(ctx, w, h, '#b9b4ab', .08, r);        // (kept so the street's random layout stays the same; painted over)
+    // Slabs that differ a little in shade, with soft stains and soft joints. No pixel-sized specks:
+    // those sparkle as you walk, and the pavement seems to twitch.
+    const q = rng(7);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const l = 69 + q() * 4; ctx.fillStyle = `hsl(38,9%,${l}%)`; ctx.fillRect(i * 64, j * 64, 64, 64);
+      for (let n = 0; n < 3; n++) {
+        const x = i * 64 + 18 + q() * 28, y = j * 64 + 18 + q() * 28, g = ctx.createRadialGradient(x, y, 0, x, y, 18);
+        g.addColorStop(0, `rgba(${q() < .5 ? '70,62,52' : '255,250,240'},.07)`); g.addColorStop(1, 'rgba(128,120,110,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - 18, y - 18, 36, 36);
+      }
+    }
+    for (const [lw, al] of [[5, .08], [3, .14], [1.6, .16]]) {
+      ctx.strokeStyle = `rgba(60,55,50,${al})`; ctx.lineWidth = lw;
+      for (let i = 0; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 64); ctx.lineTo(w, i * 64); ctx.stroke(); ctx.beginPath(); ctx.moveTo(i * 64, 0); ctx.lineTo(i * 64, h); ctx.stroke(); }
+    }
   }, [1.5, 100]);
   for (const [x, w] of [[3.5, 3], [-6.5, 3]]) {
     const sw = new THREE.Mesh(new THREE.BoxGeometry(w, .3, 200), new THREE.MeshStandardMaterial({ map: paving, roughness: .9 }));
@@ -649,11 +667,11 @@ export function buildStreet(scene, { style } = {}) {
   // lane markings and a zebra crossing
   for (let z = -80; z < 110; z += 6) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(.12, 3), std('#f2efe6', { roughness: .7 }));
-    dash.rotation.x = -Math.PI / 2; dash.position.set(-2.2, ROAD_Y + .005, z); scene.add(dash);
+    dash.rotation.x = -Math.PI / 2; dash.position.set(-2.2, ROAD_Y + .012, z); scene.add(dash);
   }
   for (let i = 0; i < 9; i++) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(.55, 3.2), std('#f4f1ea', { roughness: .7 }));
-    stripe.rotation.x = -Math.PI / 2; stripe.rotation.z = Math.PI / 2; stripe.position.set(-4.5 + i * .8, ROAD_Y + .006, 14); scene.add(stripe);
+    stripe.rotation.x = -Math.PI / 2; stripe.rotation.z = Math.PI / 2; stripe.position.set(-4.5 + i * .8, ROAD_Y + .014, 14); scene.add(stripe);
   }
 
   // buildings on both sides (the right side leaves room for the family house)
@@ -730,8 +748,8 @@ export function buildStreet(scene, { style } = {}) {
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(.25, .22, .9, 14), std('#2f4a3a', { metalness: .3 })); bin.position.set(x, .45, z); bin.castShadow = true; scene.add(bin);
   }
   if (PARIS) {
-    cafeTerrace(scene, 28.5, 33.1, r);
-    for (let z = 28.5; z < 33.1; z += 1.5) obstacles.push({ x: 4.35, z, r: .7 });   // each table with its chairs
+    cafeTerrace(scene, r);
+    for (const z of TERRACE_Z) obstacles.push({ x: 4.35, z, r: .8 });   // each table with its chairs
     if (!SPAIN) morrisColumn(scene, -6.4, 24, r);
     streetPlaque(scene, 5, 44, SPAIN ? 'LAS FLORES' : 'RUE DES LILAS');
     for (let z = -40; z < 80; z += 1.6) if (Math.abs(z - 14) > 2.5 && r() < .55) bollard(scene, -5.25, z);

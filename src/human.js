@@ -148,7 +148,7 @@ export class Rigged extends Actor {
     // palm up and turned in toward the body, as when carrying an apple
     if (this.palm) this.palm[side] = () => new THREE.Vector3(-s * .55, 1, .1).applyQuaternion(this.group.quaternion);
   }
-  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; if (this.palm) this.palm[side] = null; }
+  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; if (this.palm) this.palm[side] = null; if (this.gripAxis) this.gripAxis[side] = null; }
 
   gesture(name, seconds = 1.6) {
     return new Promise(resolve => this.gestures.push({ name, t: 0, d: seconds, resolve }));

@@ -11,6 +11,9 @@ const EASE = {
 // Lines said with a smile: greetings, thanks, nice-to-meet-you, praise, happy emoji (any of the app's languages).
 const FRIENDLY = /😊|🙂|😋|👍|👋|☀|🏠|(?:^|[^\p{L}])(hola|buen[oa]s|encantad[oa]|gracias|muy bien|qué bien|qué rico|pasa|bonjour|salut|enchanté|merci|très bien|hello|hi|nice to meet|thanks|great|welcome)(?=$|[^\p{L}])/iu;
 
+// Where a churro lies in the hand (cm): along the fingers from the hand anchor, and off the palm.
+const STICK = { x: 1.4, y: 1.9 }, GLASS = { x: 1.2, y: 4.4 };
+
 export class Director {
   constructor({ scene, camera, world, actors, ui, voice, audio, sceneName }) {
     Object.assign(this, { scene, camera, world, actors, ui, voice, audio, sceneName });
@@ -490,18 +493,20 @@ export class Director {
   }
 
   // Reach for an object on the table and take hold of it at `grip` (a point in the object's own space).
-  async takeHold(a, o, grip, palm, shape = 'grip') {
+  // `at` (optional): where the hand goes, when that isn't simply the grip point.
+  async takeHold(a, o, grip, palm, shape = 'grip', at = () => o.localToWorld(grip.clone()), { axis = null, pole = [-.6, -1, -.1] } = {}) {
     const V = THREE.Vector3;
     a.look = () => o.getWorldPosition(new V());
     a.lean = .18;
-    a.setIK('R', () => o.localToWorld(grip.clone()), [-.6, -1, -.1]);
+    a.setIK('R', at, pole);
+    if (a.gripAxis) a.gripAxis.R = axis;                               // a glass: the hand stays square to it
     a.handPose.R = 'open';
     if (a.palm) a.palm.R = palm;
     await this.wait(.8);
     a.handPose.R = shape;
     await this.wait(.2);
   }
-  // How to hold food: a churro round its far end, palm down; a slice of toast pinched at its far
+  // How to hold food: a churro in a loose fist (see stickHold); a slice of toast pinched at its far
   // edge, thumb on top and fingers under it, the palm facing into the slice.
   holdOf(o, a) {
     const V = THREE.Vector3;
@@ -512,19 +517,38 @@ export class Director {
         const grip = o.userData.handle.clone();
         return { grip, shape: 'pinch', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
       }
-      // a glass: from the right-hand side (as seen by the person), half way up, palm toward the glass,
-      // so lifted to the mouth the hand is beside it, not between the glass and the face
-      const c = o.getWorldPosition(new V()), toC = c.clone().sub(a.group.position).setY(0).normalize();
-      const dir = new V().crossVectors(toC, new V(0, 1, 0)).normalize().multiplyScalar(-1).addScaledVector(toC, -.35).normalize();
-      const grip = o.worldToLocal(c.clone().addScaledVector(dir, rad + .012)).setY(h * .45);
-      return { grip, shape: 'grip', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
+      // a glass: the hand comes from the person's right and wraps round it, thumb side up, half way up
+      const grip = new V(0, h * .45, 0);
+      const up = () => new V(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+      const off = this.gripOffset(a, GLASS.x, GLASS.y);
+      const at = () => o.localToWorld(grip.clone()).add(off());
+      const palm = () => { const p = up().cross(this.forearm(a)); return p.lengthSq() > .01 ? p.normalize() : new V(1, 0, 0).applyQuaternion(a.group.quaternion); };
+      return { grip, shape: 'glass', palm, at, axis: up, pole: [-1, -.55, .1] };      // elbow out to the side, as when drinking
     }
     if (o.userData.kind === 'flat') {
       const half = o.userData.half || .055;
       return { grip: new V(half - .012, 0, 0), shape: 'pinch',
         palm: () => new V(-1, -.45, 0).normalize().applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())) };
     }
-    return { grip: new V(.075 * .75, 0, 0), shape: 'grip', palm: () => new V(0, -1, 0) };
+    return this.stickHold(o, a);
+  }
+  forearm(a) { const V = THREE.Vector3; return a.bones.hand_r.getWorldPosition(new V()).sub(a.bones.lowerarm_r.getWorldPosition(new V())).normalize(); }
+  // The arm aims the hand anchor, which is where an apple's centre sits, well off the palm. This is how far
+  // to shift that aim so a thing's own axis lies `x` cm further along the fingers and `y` cm off the palm.
+  // (Turned as the hand was at the end of last frame: right now the bone holds the animation's pose.)
+  gripOffset(a, x, y) {
+    const off = new THREE.Vector3(-x, a.handR.position.y - y, 0).multiplyScalar(a.bones.hand_r.getWorldScale(new THREE.Vector3()).x);
+    return () => off.clone().applyQuaternion(a.gripQ.R);
+  }
+  // A churro is held as people do: in a loose fist near one end, lying across the palm, the other
+  // end sticking out on the thumb side (the end that goes to the mouth). `flip`: thumb at the grip end.
+  stickHold(o, a, flip = false) {
+    const V = THREE.Vector3, grip = new V(.035, 0, 0);
+    const thumbward = () => new V(flip ? 1 : -1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+    const palm = () => { const p = thumbward().cross(this.forearm(a)); return p.lengthSq() > .01 ? p.normalize() : new V(0, -1, 0); };
+    const off = this.gripOffset(a, STICK.x, STICK.y);
+    const at = () => o.localToWorld(grip.clone()).add(off());
+    return { grip, shape: 'stick', palm, at };
   }
   // An orientation whose local x is `dir` and whose local y (the top of a slice) stays as near
   // `up` as it can, so flat food never rolls onto its edge.
@@ -558,9 +582,15 @@ export class Director {
     const a = this.actors[s.who], o = this.world.objects[s.object];
     const { height: h = .09, radius: rad = .04 } = o.userData;
     const home = o.position.clone(), homeQ = o.quaternion.clone();
+    if (a.keeping) {                                                   // still holding food: that goes back on the plate first
+      const k = a.keeping; a.keeping = null; k.o.userData.held = false;
+      a.look = () => k.o.getWorldPosition(new V());
+      await this.putBack(a, k.o, k.home, k.homeQ, .6);
+      await this.wait(.2);
+    }
     // hold it round the near side, half way up
     const hold = this.holdOf(o, a);
-    await this.takeHold(a, o, hold.grip, hold.palm, hold.shape);
+    await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
     a.lean = .05;
     const F = () => this.faceFrame(a);
     // the cup's pose along the way: p = rim point that touches the lip, tilt = how far it is tipped
@@ -588,14 +618,14 @@ export class Director {
         await this.wait(.12);
         a.jawHold = null;
         await this.tween(.25, k => pose(lip().lerp(ready(), k), .45 - .35 * k));
-        await this.wait(.4);
+        await this.tween(.4, () => pose(ready(), .1));                 // (still following the head, which never keeps quite still)
         continue;
       }
       this.audio.sip?.();
       await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .17), .7);
       a.jawHold = null;
       await this.tween(.45, k => pose(lip().lerp(ready(), k), .85 - .75 * k));
-      await this.wait(.35);
+      await this.tween(.35, () => pose(ready(), .1));
     }
     if (s.putBack === false) return;
     const back = ready();
@@ -611,12 +641,12 @@ export class Director {
     const a = this.actors[s.who], o = this.world.objects[s.object];
     const flat = o.userData.kind === 'flat';
     const half = flat ? (o.userData.half || .055) : .075;            // object's long axis is its local x
-    const hold = this.holdOf(o);
+    const hold = this.holdOf(o, a);
     const gripL = hold.grip;
     let biteL = flat ? o.userData.biteAt.clone() : new V(-half, 0, 0);
     const home = o.position.clone(), homeQ = o.quaternion.clone();
     if (!o.userData.held) {
-      await this.takeHold(a, o, gripL, hold.palm, hold.shape);
+      await this.takeHold(a, o, gripL, hold.palm, hold.shape, hold.at, hold);
       o.userData.held = true;
     }
     a.lean = .05;
@@ -628,7 +658,7 @@ export class Director {
     };
     const biteNow = () => o.localToWorld(biteL.clone());
     const dirNow = () => o.localToWorld(gripL.clone()).sub(biteNow()).normalize();
-    const outDir = () => { const f = F(); return flat ? f.fwd.clone().addScaledVector(f.up, -.3).addScaledVector(f.side, .3) : f.fwd.clone().multiplyScalar(.75).addScaledVector(f.up, -.55).addScaledVector(f.side, .25); };
+    const outDir = () => { const f = F(); return flat ? f.fwd.clone().addScaledVector(f.up, -.3).addScaledVector(f.side, .3) : f.fwd.clone().multiplyScalar(.8).addScaledVector(f.up, -.35).addScaledVector(f.side, -.2); };
     const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .13).addScaledVector(f.up, -.07); };
     const bite = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, -.004).addScaledVector(f.up, -.012); };
     const path = async (seconds, from, to, d0, d1) => this.tween(seconds, k => pose(from().clone().lerp(to(), k), d0().clone().lerp(d1(), k)));
@@ -636,7 +666,8 @@ export class Director {
     if (s.dip) {                                                       // into the cup and out again
       const cup = this.world.objects[s.dip], ch = cup.userData.height || .09;
       const inCup = () => cup.getWorldPosition(new V()).add(new V(0, ch * .55, 0));
-      const down = () => new V(.25, 1, 0).normalize();
+      // slanting in from the person's right, so the fist stays palm-down beside the cup, not bent over it
+      const down = () => F().side.clone().multiplyScalar(-.6).add(new V(0, .8, 0)).normalize();
       a.look = inCup;
       await path(.6, () => p0, () => inCup().add(new V(0, .07, 0)), () => dd0, down);
       await path(.35, () => inCup().add(new V(0, .07, 0)), inCup, down, down);
@@ -669,11 +700,12 @@ export class Director {
       a.jawHold = null; a.chewing = true;
       const after = biteNow();                                         // (the next bite point is a little further in)
       await path(.4, () => after, ready, outDir, outDir);
-      await this.wait(i < (s.bites || 1) - 1 ? 1.3 : .4);
+      await path(i < (s.bites || 1) - 1 ? 1.3 : .4, ready, ready, outDir, outDir);
     }
     if (s.keep) {                                                      // keep it in hand, lowered
-      const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .22).addScaledVector(f.up, -.3); };
-      await path(.6, ready, low, outDir, () => F().fwd.clone().addScaledVector(F().up, -.3));
+      const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .22).addScaledVector(f.up, -.22); };
+      await path(.6, ready, low, outDir, flat ? () => F().fwd.clone().addScaledVector(F().up, -.3) : () => F().side.clone().multiplyScalar(-.7).addScaledVector(F().fwd, .5).addScaledVector(F().up, -.2));
+      a.keeping = { o, home, homeQ };                                  // put back when the hand is needed (do_drink)
       a.look = null;
       setTimeout(() => { a.chewing = false; }, 1800);
       return;
@@ -683,7 +715,7 @@ export class Director {
       const showDir = () => { const f = F(); return f.fwd.clone().addScaledVector(f.side, .5).addScaledVector(f.up, -.15); };
       await path(.6, ready, show, outDir, showDir);
       a.look = () => biteNow();
-      await this.wait(s.show);
+      await path(s.show, show, show, showDir, showDir);
       await path(.5, show, ready, showDir, outDir);
     }
     const pr = ready(), dr = outDir();
@@ -705,8 +737,12 @@ export class Director {
     const V = THREE.Vector3;
     const a = this.actors[s.who], o = this.world.objects[s.object];
     if (o.userData.yours) return;                                      // already in front of you
-    const hold = this.holdOf(o, a);
-    if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape);
+    const stick = o.userData.kind === 'stick';
+    const leftOfA = () => new V(1, 0, 0).applyQuaternion(a.group.quaternion);
+    // a churro: thumb toward the giver's left, whichever end that is
+    const flip = stick && new V(1, 0, 0).applyQuaternion(o.quaternion).dot(leftOfA()) > 0;
+    const hold = stick ? this.stickHold(o, a, flip) : this.holdOf(o, a);
+    if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
     a.lean = .3;
     const from = o.position.clone(), y0 = from.y;
     if (s.place) {                                                     // carried over and set down in front of you, in hand all the way
@@ -727,7 +763,10 @@ export class Director {
     const reach = .5;
     const to = () => { const sh = a.shoulderWorld('R'), c = this.pos('you'); const d = c.sub(sh); d.y = 0; d.normalize(); return sh.addScaledVector(d, reach).add(new V(0, -.22, 0)); };
     const gripW = () => o.localToWorld(hold.grip.clone()).sub(o.position);   // grip point, relative to the object's origin
-    await this.tween(.9, k => { const g0 = from.clone().add(gripW()); const p = g0.lerp(to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)); o.position.copy(p).sub(gripW()); });
+    // a churro turns with the arm, so it stays across the palm
+    const q0 = o.quaternion.clone(), d = to().sub(a.shoulderWorld('R')).setY(0).normalize();
+    const q1 = stick ? this.frameFrom(new V(0, 1, 0).cross(d).multiplyScalar(flip ? 1 : -1)) : q0;
+    await this.tween(.9, k => { o.quaternion.slerpQuaternions(q0, q1, k); const g0 = from.clone().add(gripW()); const p = g0.lerp(to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)); o.position.copy(p).sub(gripW()); });
     await this.wait(.5);
     a.handPose.R = 'open';
     o.userData.held = false;

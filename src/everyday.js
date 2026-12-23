@@ -168,6 +168,8 @@ export class Everyday extends Rigged {
     }
     this.fingerW = { L: 0, R: 0 }; this.fingerCur = { L: 'relaxed', R: 'relaxed' };
     this.wristW = { L: 0, R: 0 };
+    this.gripQ = { L: new THREE.Quaternion(), R: new THREE.Quaternion() };   // each hand's solved world rotation, last frame
+    this.gripAxis = { L: null, R: null }; this.axisW = { L: 0, R: 0 }; this.axisCur = {}; this.palmDir = {}; this.roll = {};   // gripAxis: a held glass's axis (world), thumb side up
     this.palm = { L: null, R: null };     // functions giving the wanted palm direction (world)
     const axis = child => child.position.clone().normalize();
     this.ax = {};
@@ -390,12 +392,32 @@ export class Everyday extends Rigged {
         springV(this.palmCur[side], wantP, dt, 10);
         const P = _b.copy(this.palmCur[side]).applyQuaternion(this.group.quaternion).normalize();
         const Pp = P.clone().addScaledVector(A, -P.dot(A));
+        // where the palm faces round the forearm. When the wanted direction swings past the forearm's own
+        // line this flips to the other side, so it may only turn so fast: the hand rolls over, never snaps
+        const back = _qd.copy(this.group.quaternion).invert();
+        const pd = this.palmDir[side];
+        if (Pp.lengthSq() < .02 && pd) {                                 // pointing along the forearm: no direction of its own, keep the last
+          Pp.copy(pd).applyQuaternion(this.group.quaternion); Pp.addScaledVector(A, -Pp.dot(A));
+        }
         if (Pp.lengthSq() > 1e-4) {
           Pp.normalize();
+          if (pd && w > .05) {
+            const was = pd.clone().applyQuaternion(this.group.quaternion); was.addScaledVector(A, -was.dot(A));
+            if (was.lengthSq() > .01) {
+              was.normalize();
+              const turn = Math.atan2(new THREE.Vector3().crossVectors(was, Pp).dot(A), was.dot(Pp)), max = 7 * dt;
+              if (Math.abs(turn) > max) Pp.copy(was).applyAxisAngle(A, Math.sign(turn) * max);
+            }
+          }
+          this.palmDir[side] = Pp.clone().applyQuaternion(back);
           // roll the forearm about its own axis toward the wanted palm (straight wrist)
           _qb.copy(_qa).multiply(this.handBindQ[side]);
           const Ps = _c.copy(PALM).applyQuaternion(_qb); Ps.addScaledVector(A, -Ps.dot(A)).normalize();
           let ang = Math.atan2(_d.crossVectors(Ps, Pp).dot(A), Ps.dot(Pp));
+          // stay on the same side of a half turn as last frame (3.1 and -3.1 are the same place)
+          if (w > .05 && this.roll[side] != null) ang += Math.PI * 2 * Math.round((this.roll[side] - ang) / (Math.PI * 2));
+          if (Math.abs(ang) > 4.2) ang -= Math.sign(ang) * Math.PI * 2;
+          this.roll[side] = ang;
           ang = clamp(ang, -1.9, 1.9) * .85 * w;
           fore.parent.getWorldQuaternion(_qc);
           const R = new THREE.Quaternion().setFromAxisAngle(A, ang);
@@ -404,7 +426,16 @@ export class Everyday extends Rigged {
           // the hand: fingers along the forearm, palm toward P
           fore.getWorldQuaternion(_qa);
           const F = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();
-          const Py = P.clone().addScaledVector(F, -P.dot(F)).normalize();
+          // round a glass: the wrist bends so the hand is square to it (the fingers wrap level, thumb side up)
+          const gx = this.gripAxis[side]?.();
+          if (gx) this.axisCur[side] = gx.clone().applyQuaternion(back);
+          spring(this.axisW, side, gx ? 1 : 0, dt, 9);
+          if (this.axisW[side] > .001 && this.axisCur[side]) {
+            const X = this.axisCur[side].clone().applyQuaternion(this.group.quaternion);
+            const sq = F.clone().addScaledVector(X, -F.dot(X));
+            if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); F.lerp(sq, this.axisW[side] * Math.min(1, 1.0 / Math.max(an, 1e-3))).normalize(); }
+          }
+          const Py = Pp.clone().addScaledVector(F, -Pp.dot(F)).normalize();
           const Z = new THREE.Vector3().crossVectors(F, Py);
           _m.makeBasis(F, Py, Z);
           const want = new THREE.Quaternion().setFromRotationMatrix(_m);
@@ -462,6 +493,7 @@ export class Everyday extends Rigged {
     for (const side of ['L', 'R']) {
       const off = this[`hand${side}`].getWorldPosition(_c).sub(b[`hand_${side.toLowerCase()}`].getWorldPosition(_d));
       if (Number.isFinite(off.x + off.y + off.z)) this.gripOff[side].copy(off);   // never let a bad frame stick
+      b[`hand_${side.toLowerCase()}`].getWorldQuaternion(this.gripQ[side]);
     }
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
@@ -524,6 +556,8 @@ const HAND_POSES = {
   grip: { c: [[.35, .35, .25], [.75, .7, .45], [.8, .72, .45], [.85, .75, .45], [.9, .78, .45]], s: .25 },
   cup: { c: [[.2, .2, .1], [.35, .4, .25], [.35, .4, .25], [.4, .45, .25], [.45, .45, .25]], s: .1 },
   pinch: { c: [[.3, .35, .3], [.5, .55, .4], [.55, .6, .4], [.75, .8, .5], [.85, .85, .5]], s: .35 },     // holding a slice by its edge
+  glass: { c: [[.3, .25, .2], [.6, .65, .4], [.62, .7, .4], [.65, .7, .4], [.7, .7, .4]], s: .25 },     // round a tumbler
+  stick: { c: [[.1, .3, .5], [.8, 1.1, .8], [.85, 1.15, .8], [.9, 1.15, .8], [.95, 1.2, .8]], s: .3 },     // a loose fist round a churro
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
   point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
   fist: { c: [[.6, .6, .4], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },

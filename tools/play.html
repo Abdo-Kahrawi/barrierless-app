@@ -1,0 +1,47 @@
+<!doctype html><html><head><base href="../"></head><body>
+<!-- Dev check: plays a whole scene fast, without drawing. ?scene=desayuno&answers=hola,churros,zumo,rico&replays=0,1
+     Prints the steps played, any error, and twitches of the right hands. -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildHome } from './src/worlds/home.js';
+import { buildStreet } from './src/worlds/street.js';
+import { Everyday } from './src/everyday.js';
+import { Director } from './src/director.js';
+const answers = (new URLSearchParams(location.search).get('answers') || 'hola,churros,zumo,rico').split(',');
+const trace = new URLSearchParams(location.search).get('trace')?.split(',').map((x, i) => i === 1 || i === 2 ? +x : x);
+const name = new URLSearchParams(location.search).get('scene') || 'desayuno', def = await fetch(`./scenes/${name}.json`).then(x => x.json());
+const s = new THREE.Scene(), world = def.world === 'home' ? buildHome(s) : buildStreet(s, { style: def.world }), camera = new THREE.PerspectiveCamera(); s.add(camera);
+const actors = {}, out = [];
+await Promise.all(Object.entries(def.actors).map(async ([id, a]) => {
+  const p = actors[id] = await Everyday.create({ ...a, name: id }), seat = a.seat && world.seats[a.seat];
+  p.group.position.set(...(seat ? seat.at : a.at)); p.setYaw(seat ? seat.yaw : (a.yaw || 0) * Math.PI / 180); if (seat) { p.sit(true); p.seatW = 1; } s.add(p.group);
+}));
+const no = new Proxy({}, { get: () => () => {} });
+const replays = (new URLSearchParams(location.search).get('replays') || '').split(',');
+const ui = new Proxy({}, { get: (_, k) => k === 'replayChoice' ? async () => { const again = replays.shift() === '1'; out.push(`${d.time.toFixed(1)} REPLAY? ${again ? 'again' : 'go on'}`); await d.wait(.5); return again; } : k === 'endCard' ? () => out.push('END CARD') : () => {} });
+const voice = { lang: 'es-ES', mainBusy: 0, mainCount: 0, stop() {}, recordings: [], speakBg: async () => true, speak: t => d.wait(1 + t.length * .05),
+  listen: async () => { await d.wait(.5); return { text: answers.shift() || '', alts: [] }; } };
+const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, sceneName: name });
+d.think = async () => null;                            // scripted lines, never the live model
+d.startExtras?.(def.actors);
+d.placeCamera(def.camera);
+const step = d.step.bind(d); d.step = x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.object || ''}`); return step(x); };
+let state = 'running', t = 0; d.run(def.steps).then(() => state = 'finished', e => state = 'ERROR ' + e.stack);
+const hist = Object.fromEntries(Object.keys(actors).map(k => [k, []])), dt = 1 / 60, wall = performance.now();
+const ch = new MessageChannel(), turn = () => new Promise(r => { ch.port1.onmessage = r; ch.port2.postMessage(0); });
+while (state === 'running' && t < 400) {
+  t += dt; d.update(dt); world.update(d.time, dt);
+  for (const [k, a] of Object.entries(actors)) { a.update(dt, d.time); hist[k].push(a.bones.hand_r.getWorldPosition(new THREE.Vector3())); }
+  if (trace && t > trace[1] && t < trace[2]) {      // ?trace=carmen,42.2,42.4,tostada : frame by frame, cm
+    const a = actors[trace[0]], o = world.objects[trace[3]] || a.group, c = v => v.toArray().map(n => (n * 100).toFixed(1)).join(','), G = v => new THREE.Vector3(...v);
+    out.push(`TRACE ${t.toFixed(3)} hand ${c(a.bones.hand_r.getWorldPosition(G([0, 0, 0])))} elbow ${c(a.bones.lowerarm_r.getWorldPosition(G([0, 0, 0])))} target ${a.ik.R ? c(a.ik.R.fn()) : '-'} obj ${c(o.position)} q ${o.quaternion.toArray().map(n => n.toFixed(2))} off ${c(a.gripOff.R)} ikW ${a.ikW.R.toFixed(2)} wristW ${a.wristW.R.toFixed(2)} pose ${a.handPose.R} pd ${a.palmDir?.R ? c(a.palmDir.R) : '-'} palm ${a.palm.R ? c(a.palm.R()) : '-'} smooth ${a.ikT.R ? c(a.ikT.R.off) : '-'}`);
+  }
+  await turn();
+}
+for (const [k, h] of Object.entries(hist)) {
+  const sp = h.slice(1).map((p, i) => p.distanceTo(h[i]));
+  for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near) out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm`); }
+}
+document.body.innerHTML = '<pre id="log"></pre>'; document.getElementById('log').textContent = [`RESULT ${state} at ${t.toFixed(1)}s`, ...out].join('\n'); document.title = 'done';
+</script></body></html>

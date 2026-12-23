@@ -293,7 +293,7 @@ export function buildHome(scene) {
   // things to pick up go on each person's right-hand side). Seats: see `seats` (the far end is the son's).
   plate(.6, 0); plate(-.3, .24); plate(-.6, 0); plate(.3, -.24);
   // the son, at the far end: a churro on his plate, a mug of hot chocolate and orange juice at his right
-  churro('churro', -.6, top + .03, -.02, .2);
+  churro('churro', -.6, top + .03, 0, -1.35);       // lying across, the end he bites to his left
   cup('chocolate', -.8, .22, '#4a2412', { mug: true });
   glass('zumo', -.66, .34, '#f39c12');
   // more churros on a plate to share, near the father

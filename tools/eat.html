@@ -1,0 +1,53 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0">
+<!-- Dev viewer: contact sheet of someone at the breakfast table eating, close up, from two sides.
+     ?who=diego&steps=[...]&t=1.2,2,3 (seconds)&cams=front,side,palm -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildHome } from './src/worlds/home.js';
+import { Everyday } from './src/everyday.js';
+import { Director } from './src/director.js';
+const q = new URLSearchParams(location.search), who = q.get('who') || 'diego';
+const steps = JSON.parse(q.get('steps') || '[{"do":"taste","who":"diego","object":"churro","dip":"chocolate","bites":1,"keep":true},{"do":"wait","seconds":3}]');
+const times = (q.get('t') || '1,1.9,2.4,3.4,3.9,5.5').split(',').map(Number), cams = (q.get('cams') || 'front,right,left').split(',');
+const log = [];
+const W = innerWidth / times.length | 0, H = innerHeight / cams.length | 0;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true); r.shadowMap.enabled = true;
+const s = new THREE.Scene(), world = buildHome(s);
+const def = await fetch('./scenes/desayuno.json').then(x => x.json()), actors = {};
+for (const [id, a] of Object.entries(def.actors)) {
+  const p = actors[id] = await Everyday.create({ ...a, name: id }), seat = world.seats[a.seat];
+  p.group.position.set(...seat.at); p.setYaw(seat.yaw); p.sit(true); p.seatW = 1; s.add(p.group);
+}
+await new Promise(r => setTimeout(r, 3000));      // textures
+const no = new Proxy({}, { get: () => () => {} });
+const d = new Director({ scene: s, camera: new THREE.PerspectiveCamera(), world, actors, ui: no, audio: no, voice: { speak: t => d.wait(1.2 + t.length * .06), speakBg: async () => true } });
+d.placeCamera(def.camera);
+d.run(steps).catch(e => { document.title = 'ERR ' + e.message; console.error(e); });
+const A = actors[who], dt = 1 / 60; let t = 0;
+const hist = [];                                      // ?pops: frames where the right hand jumps (a twitch)
+for (let i = 0; i < times.length; i++) {
+  while (t < times[i]) { t += dt; d.update(dt); world.update(d.time, dt); for (const a of Object.values(actors)) a.update(dt, d.time); hist.push(A.bones.hand_r.getWorldPosition(new THREE.Vector3())); await null; await null; await null; await null; }
+  s.updateMatrixWorld(true);
+  if (q.has('obj')) {                                  // where the churro's grip and the finger joints are, hand-local cm
+    const o = world.objects[q.get('obj')], H = A.bones.hand_r, L = v => H.worldToLocal(v).toArray().map(n => n.toFixed(1)).join(',');
+    const ax = new THREE.Vector3(-1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion()).invert());
+    log.push(`t=${times[i]} want ${(A.handR.position.x).toFixed(1)}+x grip ${L(o.localToWorld(new THREE.Vector3(.035, 0, 0)))} axis ${ax.toArray().map(n => n.toFixed(2))} ikW ${A.ikW.R.toFixed(2)} middle ${A.fingers.R.filter(f => f.f === 2).map(f => L(f.bone.getWorldPosition(new THREE.Vector3()))).join(' | ')} thumb ${A.fingers.R.filter(f => f.f === 0).map(f => L(f.bone.getWorldPosition(new THREE.Vector3()))).join(' | ')}`);
+  }
+  const h = A.handR.getWorldPosition(new THREE.Vector3()), at = h.clone().lerp(A.focus(), q.has('hand') ? 0 : .35);
+  cams.forEach((c, j) => {
+    const off = { front: [0, .05, 1], right: [-1, .1, .25], left: [1, .1, .25], top: [0, 1, .15] }[c];
+    const cam = new THREE.PerspectiveCamera(30, W / H, .02, 50);
+    cam.position.copy(at).add(new THREE.Vector3(...off).applyQuaternion(A.group.quaternion).multiplyScalar(+(q.get('dist') || .8))); cam.lookAt(at);
+    r.setViewport(i * W, innerHeight - (j + 1) * H, W, H); r.setScissor(i * W, innerHeight - (j + 1) * H, W, H); r.render(s, cam);
+  });
+}
+if (q.has('pops')) {
+  const sp = hist.slice(1).map((p, i) => p.distanceTo(hist[i])); let n = 0;
+  for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near) { n++; log.push(`pop ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm (around ${(near * 1000).toFixed(1)})`); } }
+  log.push(`pops: ${n} in ${t.toFixed(1)}s`);
+}
+if (log.length) { const e = document.createElement('pre'); e.id = 'log'; e.textContent = log.join('\n'); document.body.append(e); }
+if (!document.title) document.title = 'ok';
+</script></body></html>
