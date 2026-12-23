@@ -12,7 +12,7 @@ const EASE = {
 const FRIENDLY = /😊|🙂|😋|👍|👋|☀|🏠|(?:^|[^\p{L}])(hola|buen[oa]s|encantad[oa]|gracias|muy bien|qué bien|qué rico|pasa|bonjour|salut|enchanté|merci|très bien|hello|hi|nice to meet|thanks|great|welcome)(?=$|[^\p{L}])/iu;
 
 // Where a churro lies in the hand (cm): along the fingers from the hand anchor, and off the palm.
-const STICK = { x: 1.4, y: 1.9 }, GLASS = { x: 1.2, y: 4.4 };
+const STICK = { x: 1.4, y: 1.9 }, GLASS = { x: 0.4, y: 5.3 };
 
 export class Director {
   constructor({ scene, camera, world, actors, ui, voice, audio, sceneName }) {
@@ -46,7 +46,7 @@ export class Director {
     this.moveActors(dt);
     if (this.lookGoal) this.lookAt.lerp(this.pos(this.lookGoal), 1 - Math.exp(-dt * 2.5));
     this.camera.position.copy(this.camBase);
-    this.camera.position.y += this.camWalking ? Math.sin(this.time * 8) * .022 : Math.sin(this.time * 1.3) * .006;
+    this.camera.position.y += this.camWalking ? Math.sin(this.time * 11.5) * .016 : Math.sin(this.time * 1.3) * .006;
     this.camera.lookAt(this.lookAt);
   }
 
@@ -58,8 +58,9 @@ export class Director {
       const p = a.group.position, g = a.goal;
       const to = new THREE.Vector3(g.target.x - p.x, 0, g.target.z - p.z);
       const dist = to.length();
+      if (g.pass && dist < .3) { a.goal = null; g.resolve(); continue; }
       if (dist < .05 || this.time > g.deadline) { a.speed = 0; a.goal = null; g.resolve(); continue; }
-      const sp = Math.min(g.speed, dist * 2.5 + .25);
+      const sp = g.pass ? g.speed : Math.min(g.speed, dist * 2.5 + .25);
       const v = to.normalize().multiplyScalar(sp);
       const obstacles = all.filter(o => o !== a).map(o => ({ x: o.group.position.x, z: o.group.position.z, r: o.radius }));
       obstacles.push(...(this.world.obstacles || []), { x: this.camBase.x, z: this.camBase.z, r: .35 });
@@ -80,15 +81,20 @@ export class Director {
       }
       if (v.length() > sp) v.setLength(sp);
       p.addScaledVector(v, dt);
+      // whatever the steering does, nobody passes through a tree, a lamp or a table
+      for (const o of this.world.obstacles || []) {
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + .24;
+        if (d < min && d > 1e-4) { p.x = o.x + dx / d * min; p.z = o.z + dz / d * min; }
+      }
       a.speed = v.length();
       if (a.speed > .05) a.faceYaw(Math.atan2(v.x, v.z));
     }
   }
 
-  walkTo(a, target, speed) {
+  walkTo(a, target, speed, pass = false) {            // pass: a point on the way, walked through without slowing down
     return new Promise(resolve => {
       const dist = a.group.position.distanceTo(target);
-      a.goal = { target, speed, resolve, deadline: this.time + dist / speed * 2 + 2 };
+      a.goal = { target, speed, pass, resolve, deadline: this.time + dist / speed * 2 + 2 };
     });
   }
 
@@ -212,7 +218,7 @@ export class Director {
     if (a.group.position.distanceTo(target) < .02) return;
     await this.settleArm(a);
     if (a.setIK) a.look = null;
-    await this.walkTo(a, target, s.speed || 1.3);
+    await this.walkTo(a, target, s.speed || 1.3, s.pass);
     if (s.face) this.faceTo(a, s.face);
   }
   do_run(s) { return this.do_walk({ speed: 3, ...s }); }
@@ -492,42 +498,62 @@ export class Director {
     return { lips, fwd, up: new V(0, 1, 0), side: new V().crossVectors(new V(0, 1, 0), fwd).normalize() };
   }
 
+  // Lean as far as it takes to get a hand to point p: forward, and to the side for things off to one side.
+  leanTo(a, p) {
+    const d = a.group.worldToLocal(p.clone()), c = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    a.lean = c((d.z - .42) * 1.3, .02, .35);                            // (how far the back may really tip is limited in everyday.js, so backs stay up)
+    a.leanSide = Math.sign(d.x) * c((Math.abs(d.x) - .25) * .7, 0, .12);
+  }
+
   // Reach for an object on the table and take hold of it at `grip` (a point in the object's own space).
   // `at` (optional): where the hand goes, when that isn't simply the grip point.
   async takeHold(a, o, grip, palm, shape = 'grip', at = () => o.localToWorld(grip.clone()), { axis = null, pole = [-.6, -1, -.1] } = {}) {
     const V = THREE.Vector3;
     a.look = () => o.getWorldPosition(new V());
-    a.lean = .18;
-    a.setIK('R', at, pole);
+    this.leanTo(a, o.getWorldPosition(new V()));
+    // a cup: the open hand comes up beside it first, then closes in, so the fingers never pass through it
+    let gap = axis && shape === 'glass' ? .07 : 0;
+    a.setIK('R', () => gap ? at().addScaledVector(palm(), -gap) : at(), pole);
     if (a.gripAxis) a.gripAxis.R = axis;                               // a glass: the hand stays square to it
     a.handPose.R = 'open';
     if (a.palm) a.palm.R = palm;
-    await this.wait(.8);
+    if (gap) { const g = gap; await this.wait(.6); await this.tween(.25, k => { gap = g * (1 - k); }); }
+    else await this.wait(.8);
+    // close the hand only once it has got there (the back may still be bringing it the last few centimetres)
+    for (let i = 0; i < 12 && a.handR && a.ik.R && a.handR.getWorldPosition(new V()).distanceTo(a.ik.R.fn()) > .012; i++) await this.wait(.08);
     a.handPose.R = shape;
     await this.wait(.2);
   }
   // How to hold food: a churro in a loose fist (see stickHold); a slice of toast pinched at its far
   // edge, thumb on top and fingers under it, the palm facing into the slice.
-  holdOf(o, a) {
+  // `body`: hold a cup round its body, as when handing it over (its handle is then free to take).
+  holdOf(o, a, { body = false } = {}) {
     const V = THREE.Vector3;
     if (o.userData.kind === 'cup') {
       const { height: h = .09, radius: rad = .04 } = o.userData;
       const axis = () => o.localToWorld(new V(0, h * .5, 0));
-      if (o.userData.handle) {                                         // fingers through the handle, palm toward the cup
-        const grip = o.userData.handle.clone();
+      if (o.userData.handle && !body) {                                         // fingers through the handle, palm toward the cup
+        const grip = o.userData.handle.clone().add(new V(.014, -.006, 0));   // fingertips through the handle, not over the rim
         return { grip, shape: 'pinch', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
       }
       // a glass: the hand comes from the person's right and wraps round it, thumb side up, half way up
-      const grip = new V(0, h * .45, 0);
+      const grip = new V(0, h * (o.userData.handle ? .6 : .45), 0);
       const up = () => new V(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
-      const off = this.gripOffset(a, GLASS.x, GLASS.y);
+      const off = this.gripOffset(a, GLASS.x, GLASS.y + (rad - .036) * 100);
       const at = () => o.localToWorld(grip.clone()).add(off());
       const palm = () => { const p = up().cross(this.forearm(a)); return p.lengthSq() > .01 ? p.normalize() : new V(1, 0, 0).applyQuaternion(a.group.quaternion); };
       return { grip, shape: 'glass', palm, at, axis: up, pole: [-1, -.55, .1] };      // elbow out to the side, as when drinking
     }
+    if (o.userData.kind === 'dish') {                                  // a plate: by the rim nearest them, fingers over it, thumb under
+      const c = o.getWorldPosition(new V()), dir = a.shoulderWorld('R').sub(c).setY(0).normalize();
+      const grip = o.worldToLocal(c.addScaledVector(dir, o.userData.radius - .002).add(new V(0, .009, 0)));
+      const off = this.gripOffset(a, 7, 1.7);
+      return { grip, shape: 'rim', palm: () => new V(0, -1, 0), axis: () => new V(0, 1, 0), pole: [-.8, -.8, -.2],
+        at: () => o.localToWorld(grip.clone()).add(off()) };
+    }
     if (o.userData.kind === 'flat') {
-      const half = o.userData.half || .055;
-      return { grip: new V(half - .012, 0, 0), shape: 'pinch',
+      const half = o.userData.half || .055, off = this.gripOffset(a, 2, 2.2);
+      return { at: () => o.localToWorld(new V(half - .012, 0, 0)).add(off()), grip: new V(half - .012, 0, 0), shape: 'pinch',
         palm: () => new V(-1, -.45, 0).normalize().applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())) };
     }
     return this.stickHold(o, a);
@@ -564,14 +590,22 @@ export class Director {
     const from = o.userData.level ?? 1;
     await this.tween(seconds, k => set(from + (to - from) * k));
   }
+  // Open the hand and draw it back off the thing (away from the palm side) before it goes anywhere else.
+  async letGo(a) {
+    a.handPose.R = 'open';
+    await this.wait(.15);
+    if (!a.ik.R || !a.palm?.R) return;
+    const p = a.ik.R.fn(), away = a.palm.R().clone().multiplyScalar(-1), pd = a.palm.R().clone(); let k = 0;
+    a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(away, .06 * k);
+    await this.tween(.2, v => { k = v; });
+  }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
     const from = o.position.clone(), fromQ = o.quaternion.clone();
     await this.tween(seconds, k => { o.position.lerpVectors(from, home, k); o.quaternion.slerpQuaternions(fromQ, homeQ, k); });
     this.audio.clink?.();
-    a.handPose.R = 'open';
-    await this.wait(.15);
-    a.release('R'); a.lean = 0;
+    await this.letGo(a);
+    a.release('R'); a.lean = 0; a.leanSide = 0;
     a.look = null;
   }
 
@@ -591,7 +625,7 @@ export class Director {
     // hold it round the near side, half way up
     const hold = this.holdOf(o, a);
     await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
-    a.lean = .05;
+    a.lean = .02; a.leanSide = 0;
     const F = () => this.faceFrame(a);
     // the cup's pose along the way: p = rim point that touches the lip, tilt = how far it is tipped
     const pose = (p, tilt) => {
@@ -643,13 +677,12 @@ export class Director {
     const half = flat ? (o.userData.half || .055) : .075;            // object's long axis is its local x
     const hold = this.holdOf(o, a);
     const gripL = hold.grip;
-    let biteL = flat ? o.userData.biteAt.clone() : new V(-half, 0, 0);
+    let biteL = o.userData.biteAt.clone();
     const home = o.position.clone(), homeQ = o.quaternion.clone();
     if (!o.userData.held) {
       await this.takeHold(a, o, gripL, hold.palm, hold.shape, hold.at, hold);
       o.userData.held = true;
     }
-    a.lean = .05;
     const F = () => this.faceFrame(a);
     // pose: the bite end at p, the object pointing from p back toward the hand along `dir`
     const pose = (p, dir) => {
@@ -671,16 +704,17 @@ export class Director {
       a.look = inCup;
       await path(.6, () => p0, () => inCup().add(new V(0, .07, 0)), () => dd0, down);
       await path(.35, () => inCup().add(new V(0, .07, 0)), inCup, down, down);
-      if (!o.userData.dipped) {                                        // a chocolate-coated tip
-        const tip = new THREE.Mesh(new THREE.CylinderGeometry(.0125, .0125, .045, 12), new THREE.MeshStandardMaterial({ color: '#3a1a0c', roughness: .25 }));
-        tip.rotation.z = Math.PI / 2; tip.position.copy(biteL).add(new V(.02, 0, 0)); o.add(tip); o.userData.dipped = tip;
-      }
+      o.userData.dip?.();                                              // a chocolate-coated end
       await this.wait(.35);
       const p1 = biteNow(), dd1 = dirNow();
       await path(.7, () => p1, ready, () => dd1, outDir);
     } else {
-      await path(.7, () => p0, ready, () => dd0, outDir);
+      const up = p0.clone().add(new V(0, .07, 0));                     // lifted clear of the plate before sitting back
+      await path(.3, () => p0, () => up, () => dd0, () => dd0);
+      a.lean = .02; a.leanSide = 0;
+      await path(.6, () => up, ready, () => dd0, outDir);
     }
+    a.lean = .02; a.leanSide = 0;
     a.look = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .6).addScaledVector(f.up, -.12); };
     for (let i = 0; i < (s.bites || 1); i++) {
       a.chewing = false;
@@ -688,15 +722,8 @@ export class Director {
       await path(.45, ready, bite, outDir, outDir);
       a.jawHold = .5;
       this.audio.crunch(.7);
-      await this.wait(.2);
-      if (flat) {                                                      // a bite-shaped piece is gone from the slice
-        o.userData.bite(); biteL = o.userData.biteAt.clone();
-      } else {                                                         // the bitten end is gone: shorten it from that end (the hand end stays put)
-        const g0 = o.localToWorld(gripL.clone());
-        o.scale.x *= .78;
-        if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
-        o.position.add(g0.sub(o.localToWorld(gripL.clone())));
-      }
+      await path(.2, bite, bite, outDir, outDir);
+      o.userData.bite(); biteL = o.userData.biteAt.clone();            // that mouthful is gone, the pale inside shows
       a.jawHold = null; a.chewing = true;
       const after = biteNow();                                         // (the next bite point is a little further in)
       await path(.4, () => after, ready, outDir, outDir);
@@ -741,27 +768,35 @@ export class Director {
     const leftOfA = () => new V(1, 0, 0).applyQuaternion(a.group.quaternion);
     // a churro: thumb toward the giver's left, whichever end that is
     const flip = stick && new V(1, 0, 0).applyQuaternion(o.quaternion).dot(leftOfA()) > 0;
-    const hold = stick ? this.stickHold(o, a, flip) : this.holdOf(o, a);
+    const hold = stick ? this.stickHold(o, a, flip) : this.holdOf(o, a, { body: true });
     if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
-    a.lean = .3;
+    if (!s.place) a.lean = .08;
     const from = o.position.clone(), y0 = from.y;
     if (s.place) {                                                     // carried over and set down in front of you, in hand all the way
       a.look = () => o.getWorldPosition(new V());
       const end = new V(s.place[0], s.placeY ?? y0, s.place[1]);        // placeY: when it was on a plate and goes on the bare table
-      await this.tween(1.1, k => o.position.lerpVectors(from, end, k).add(new V(0, Math.sin(k * Math.PI) * .07, 0)));
+      this.leanTo(a, end);
+      // s.carry: things lying on it (toast on its plate) go along
+      const load = (s.carry || []).map(n => this.world.objects[n]).map(x => [x, x.position.clone().sub(from)]);
+      const high = o.userData.kind === 'dish' ? .06 : .1;
+      await this.tween(1.3, k => {
+        o.position.lerpVectors(from, end, k).add(new V(0, Math.sin(k * Math.PI) * high, 0));
+        for (const [x, d] of load) x.position.copy(o.position).add(d);
+      });
       this.audio.clink?.();
-      await this.wait(.25);
-      a.handPose.R = 'open';
-      await this.wait(.25);
-      a.release('R'); a.lean = 0; a.look = () => this.pos('you');
+      await this.wait(.2);
+      await this.letGo(a);
+      a.release('R'); a.lean = 0; a.leanSide = 0; a.look = () => this.pos('you');
       o.userData.held = false; o.userData.yours = true;
       setTimeout(() => { if (a.look) a.look = null; }, 1200);
       return;
     }
     // held out to you, within arm's reach so it stays in the hand, until you take it
     a.look = () => this.pos('you');
-    const reach = .5;
-    const to = () => { const sh = a.shoulderWorld('R'), c = this.pos('you'); const d = c.sub(sh); d.y = 0; d.normalize(); return sh.addScaledVector(d, reach).add(new V(0, -.22, 0)); };
+    // a fixed point well above the dishes, toward you (not measured from the shoulder as it leans, or he would lean after his own hand)
+    const sh0 = a.shoulderWorld('R'), out = this.pos('you').sub(sh0).setY(0).normalize();
+    const there = sh0.clone().addScaledVector(out, .56).setY(y0 + .2);
+    const to = () => there.clone();
     const gripW = () => o.localToWorld(hold.grip.clone()).sub(o.position);   // grip point, relative to the object's origin
     // a churro turns with the arm, so it stays across the palm
     const q0 = o.quaternion.clone(), d = to().sub(a.shoulderWorld('R')).setY(0).normalize();
@@ -769,9 +804,11 @@ export class Director {
     await this.tween(.9, k => { o.quaternion.slerpQuaternions(q0, q1, k); const g0 = from.clone().add(gripW()); const p = g0.lerp(to(), k).add(new V(0, Math.sin(k * Math.PI) * .05, 0)); o.position.copy(p).sub(gripW()); });
     await this.wait(.5);
     a.handPose.R = 'open';
+    const hand = a.ik.R.fn(), pd = a.palm.R().clone();                 // the hand stays there as you take it
+    a.ik.R.fn = () => hand.clone(); a.palm.R = () => pd.clone();
     o.userData.held = false;
     await this.do_give({ object: s.object });
-    a.release('R'); a.lean = 0;
+    a.release('R'); a.lean = 0; a.leanSide = 0;
     a.look = null;
   }
 
@@ -803,7 +840,7 @@ export class Director {
     const flat = o.userData.kind === 'flat';
     const half = flat ? (o.userData.half || .055) : .075;
     const gripL = flat ? new V(half - .012, 0, 0) : new V(half * .75, 0, 0);
-    let biteL = flat ? o.userData.biteAt.clone() : new V(-half, 0, 0);
+    let biteL = o.userData.biteAt.clone();
     const y0 = o.getWorldPosition(new V()).y;
     this.youTake(o);
     const camUp = () => new V(0, 1, 0);
@@ -827,10 +864,7 @@ export class Director {
       const down = () => local(cam.getWorldPosition(new V()).add(new V(.05, 1, .05))).normalize();   // world up, in camera space
       await path(.8, () => p0, top, () => dd0, down);
       await path(.4, top, inCup, down, down);
-      if (!o.userData.dipped && !flat) {
-        const tip = new THREE.Mesh(new THREE.CylinderGeometry(.0125, .0125, .045, 12), new THREE.MeshStandardMaterial({ color: '#3a1a0c', roughness: .25 }));
-        tip.rotation.z = Math.PI / 2; tip.position.copy(biteL).add(new V(.02, 0, 0)); o.add(tip); o.userData.dipped = tip;
-      }
+      o.userData.dip?.();
       this.audio.sip?.();
       await this.wait(.4);
       await path(.35, inCup, top, down, down);
@@ -844,13 +878,8 @@ export class Director {
       await path(.35, ready, bite, outDir, outDir);
       this.audio.crunch(.9);
       await this.wait(.15);
-      if (flat) { o.userData.bite(); biteL = o.userData.biteAt.clone(); }
-      else {
-        const g0 = gripL.clone().multiply(o.scale).applyQuaternion(o.quaternion).add(o.position);
-        o.scale.x *= .75;
-        if (o.userData.dipped && o.scale.x < .7) { o.remove(o.userData.dipped); o.userData.dipped = null; }
-        o.position.add(g0.sub(gripL.clone().multiply(o.scale).applyQuaternion(o.quaternion).add(o.position)));
-      }
+      if (flat) o.userData.bite(); else o.userData.bite(.034);
+      biteL = o.userData.biteAt.clone();
       const after = biteNow();
       await path(.45, () => after, ready, outDir, outDir);
       this.audio.chew?.();
@@ -863,6 +892,7 @@ export class Director {
         const r0 = biteNow(), e0 = dirNow();
         await path(.6, () => r0, top, () => e0, down);
         await path(.35, top, inCup, down, down);
+        o.userData.dip?.();
         this.audio.sip?.();
         await this.wait(.3);
         await path(.35, inCup, top, down, down);

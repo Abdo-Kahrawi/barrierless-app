@@ -18,7 +18,7 @@ const s = new THREE.Scene(), world = buildHome(s);
 const def = await fetch('./scenes/desayuno.json').then(x => x.json()), actors = {};
 for (const [id, a] of Object.entries(def.actors)) {
   const p = actors[id] = await Everyday.create({ ...a, name: id }), seat = world.seats[a.seat];
-  p.group.position.set(...seat.at); p.setYaw(seat.yaw); p.sit(true); p.seatW = 1; s.add(p.group);
+  p.group.position.set(...seat.at); p.setYaw(seat.yaw); p.sit(true, seat.rest); p.seatW = 1; for (let i = 0; i < 60; i++) p.update(1 / 30, 0); s.add(p.group);
 }
 await new Promise(r => setTimeout(r, 3000));      // textures
 const no = new Proxy({}, { get: () => () => {} });
@@ -30,6 +30,11 @@ const hist = [];                                      // ?pops: frames where the
 for (let i = 0; i < times.length; i++) {
   while (t < times[i]) { t += dt; d.update(dt); world.update(d.time, dt); for (const a of Object.values(actors)) a.update(dt, d.time); hist.push(A.bones.hand_r.getWorldPosition(new THREE.Vector3())); await null; await null; await null; await null; }
   s.updateMatrixWorld(true);
+  if (q.has('cup')) {                                  // how far each finger joint is from the cup's axis, and its height up the cup (cm)
+    const o = world.objects[q.get('cup')];
+    log.push(`t=${times[i]} radius ${(o.userData.radius * 100).toFixed(1)} height ${o.userData.height * 100} ` + [['hand', A.bones.hand_r], ...A.fingers.R.map(f => [f.f + '.' + f.j, f.bone])].map(([n, b]) => { const v = o.worldToLocal(b.getWorldPosition(new THREE.Vector3())); return `${n}:${(Math.hypot(v.x, v.z) * 100).toFixed(1)}@${(v.y * 100).toFixed(1)}`; }).join(' '));
+  }
+  if (q.has('joints')) for (const p of Object.values(actors)) for (const S of ['L', 'R']) log.push(`t=${times[i]} ${p.name || ''} ${S} hand y ${((p.bones[`hand_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3()).y - .76) * 100).toFixed(1)} fingers ${p.fingers[S].map(f => f.f + '.' + f.j + ':' + ((f.bone.getWorldPosition(new THREE.Vector3()).y - .76) * 100).toFixed(1)).join(' ')} ax ${p.axisW[S].toFixed(2)} wrist ${p.wristW[S].toFixed(2)} fw ${p.fingerW[S].toFixed(2)} elbow ${((p.bones[`lowerarm_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3()).y - .76) * 100).toFixed(1)}`);
   if (q.has('obj')) {                                  // where the churro's grip and the finger joints are, hand-local cm
     const o = world.objects[q.get('obj')], H = A.bones.hand_r, L = v => H.worldToLocal(v).toArray().map(n => n.toFixed(1)).join(',');
     const ax = new THREE.Vector3(-1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion()).invert());

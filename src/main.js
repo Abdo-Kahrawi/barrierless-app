@@ -53,8 +53,9 @@ function loadScene(name) {
       const seat = a.seat && world.seats?.[a.seat];         // sitting at the table from the start
       actor.group.position.set(...(seat ? seat.at : a.at));
       actor.setYaw(seat ? seat.yaw : ((a.yaw || 0) * Math.PI) / 180);
-      if (seat && actor.sit) { actor.sit(true); actor.seatW = 1; }
+      if (seat && actor.sit) { actor.sit(true, seat.rest); actor.seatW = 1; }
       sc.add(actor.group);
+      if (seat && actor.sit) for (let i = 0; i < 60; i++) actor.update(1 / 30, 0);     // settled in the chair, hands on the table, before we see them
       actors[id] = actor;
     }
     if (token !== loadToken) return;     // a newer load started meanwhile: drop this one

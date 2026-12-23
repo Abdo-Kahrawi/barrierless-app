@@ -127,6 +127,7 @@ function dressBody(mesh, o) {
 // Shared by every rigged person: head look, arm IK and gestures on top of whatever animation plays.
 // Subclasses fill this.bones with these names: Head, neck_01, upperarm_/lowerarm_/hand_ (l, r),
 // thigh_/calf_ (l, r), and set this.ax, this.len, this.headFwd, this.neckFwd, this.H, this.handL/handR.
+const REST_POLE = { L: new THREE.Vector3(1, -.45, -.2), R: new THREE.Vector3(-1, -.45, -.2) };   // elbows out a little, so the forearms come in over the table's edge
 export class Rigged extends Actor {
   // ---------- API used by the director ----------
   focus() { return this.bones.Head.getWorldPosition(new THREE.Vector3()).add(_v1.set(0, .1 * this.H / 1.75, 0)); }
@@ -160,6 +161,7 @@ export class Rigged extends Actor {
     this.radius = .3;
     this.ik = { L: null, R: null };
     this.ikW = { L: 0, R: 0 };
+    this.restHands = null; this.resting = { L: false, R: false };
     this.gestures = [];
     this.lookDir = new THREE.Vector3(0, 0, 1);
     this.lookW = 0;
@@ -196,12 +198,17 @@ export class Rigged extends Actor {
     this.ikT ||= {}; this.ikP ||= {};
     for (const side of ['R', 'L']) {
       const gArm = pose?.arms?.[side];
-      const want = gArm ? pose.w : (this.ik[side] ? 1 : 0);
+      // at a table a hand with nothing to do lies on it (restHands), and gestures start and end there;
+      // a motion-captured gesture (gW) moves the arms itself
+      const rest = this.seated ? this.restHands?.[side] : null;
+      this.resting[side] = !!rest && !gArm && !this.ik[side] && (this.gW || 0) < .5;
+      const want = gArm ? (rest ? 1 : pose.w) : (this.ik[side] || this.resting[side] ? 1 : 0);
       spring(this.ikW, side, want, dt, 10);
       if (this.ikW[side] < .001) { this.ikT[side] = null; continue; }
       let target = null, pole = null;
-      if (gArm) { target = this.group.localToWorld(_v3.set(...gArm.at)); pole = gArm.pole; }
+      if (gArm) { target = this.group.localToWorld(_v3.set(...gArm.at)); pole = gArm.pole; if (rest) { const r0 = rest(); target.y = Math.max(target.y, r0.y + .1); target = r0.lerp(target, pose.w); } }
       else if (this.ik[side]) { target = this.ik[side].fn(); pole = this.ik[side].pole; }
+      else if (this.resting[side]) { target = rest(); pole = REST_POLE[side]; }
       const sx = side === 'R' ? -1 : 1;
       // The hand follows a target that moves smoothly exactly (carrying a cup to the lips), but when
       // the target jumps (a new reach, a gesture ending) the jump goes into an offset that eases
@@ -225,7 +232,15 @@ export class Rigged extends Actor {
         springV(this.ikP[side], pole || _v4.set(sx * .4, -1, -.3), dt, 8);
       }
       springV(T.off, _v4.set(0, 0, 0), dt, 11);
-      this.solveArm(side, this.group.localToWorld(T.raw.clone().add(T.off)), this.ikP[side], Math.min(1, this.ikW[side]));
+      const to = T.raw.clone().add(T.off);
+      if (this.seated) {                                    // moving over a laid table: up and over the dishes, not through them
+        T.lift ||= new THREE.Vector3();
+        // (and coming back to rest, not down on the table until the palm has turned to lie on it)
+        const turned = this.resting[side] && this.gripQ ? 1 - Math.max(0, _v5.set(0, -1, 0).applyQuaternion(this.gripQ[side]).y) : 0;
+        springV(T.lift, _v4.set(0, Math.min(.12, Math.hypot(T.off.x, T.off.z) * .6 + turned * .12), 0), dt, 14);
+        to.y += T.lift.y;
+      }
+      this.solveArm(side, this.group.localToWorld(to), this.ikP[side], Math.min(1, this.ikW[side]));
     }
     this.afterUpdate?.(dt, time);
   }
@@ -306,13 +321,15 @@ export class Rigged extends Actor {
     const w = Math.min(1, g.t / .25, (g.d - g.t) / .3);
     const t = g.t;
     const R = -1, L = 1;                 // x sign for each side
-    const sh = .82 * H;                  // shoulder height
+    // shoulder height (sitting: where the shoulder really is, or every gesture would be made far too high)
+    const sat = this.seated, sh = sat ? this.group.worldToLocal(this.shoulderWorld('R')).y : .82 * H;
     switch (g.name) {
       case 'nod': return { w, head: { pitch: Math.sin(t * 9) * .22 } };
       case 'shake': return { w, head: { yaw: Math.sin(t * 9) * .35 } };
       case 'laugh': return { w, head: { pitch: -.18 + Math.sin(t * 14) * .05, roll: .06 } };
       case 'think': return { w, head: { roll: .12, pitch: -.08 }, arms: { R: { at: [R * .05, sh + .02, .16], pole: new THREE.Vector3(-.3, -1, 0) } } };
-      case 'wave': return { w, head: { roll: .05 }, arms: { R: { at: [R * (.36 + Math.sin(t * 11) * .07), sh + .32, .14], pole: new THREE.Vector3(-1, -.6, 0) } } };
+      case 'wave': if (sat) return { w, head: { roll: .04 }, arms: { R: { at: [R * (.27 + Math.sin(t * 10) * .045), sh + .17, .24], pole: new THREE.Vector3(-.5, -1, 0) } } };   // elbow bent and low, the hand beside the face
+        return { w, head: { roll: .05 }, arms: { R: { at: [R * (.36 + Math.sin(t * 11) * .07), sh + .32, .14], pole: new THREE.Vector3(-1, -.6, 0) } } };
       case 'palmNo': return { w, head: { yaw: Math.sin(t * 8) * .22 }, arms: { R: { at: [R * (.08 + Math.sin(t * 10) * .05), sh - .02, .4], pole: new THREE.Vector3(-1, -.5, 0) } } };
       case 'thumbsUp': return { w, head: { pitch: .08 }, arms: { R: { at: [R * .16, sh - .12, .38], pole: new THREE.Vector3(-1, -1, 0) } } };
       case 'shrug': return { w, head: { roll: .14 }, arms: {

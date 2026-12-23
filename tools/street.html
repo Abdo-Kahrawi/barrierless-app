@@ -1,0 +1,15 @@
+<!doctype html><html><head><base href="../"></head><body style="margin:0;background:#fff">
+<!-- Dev check: still pictures of the street. ?style=madrid&door=1.5&views=x,y,z,lookx,looky,lookz;... -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildStreet } from './src/worlds/street.js';
+const q = new URLSearchParams(location.search), W = 600, H = 490;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene(), w = buildStreet(s, { style: q.get('style') || 'madrid' }), cam = new THREE.PerspectiveCamera(58, W / H, .05, 400);
+if (q.has('door')) w.doors.shop.set(+q.get('door'));
+const c = document.createElement('canvas'); c.width = W * 3; c.height = H * 2; document.body.append(c);
+q.get('views').split(';').forEach((v, i) => { const n = v.split(',').map(Number); cam.position.set(n[0], n[1], n[2]); cam.lookAt(n[3], n[4], n[5]); r.render(s, cam); c.getContext('2d').drawImage(r.domElement, (i % 3) * W, Math.floor(i / 3) * H); });
+document.title = 'done';
+</script></body></html>

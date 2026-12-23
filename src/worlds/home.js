@@ -168,7 +168,8 @@ export function buildHome(scene) {
 
   // ---- breakfast: each dish is an object the scene can name
   const ceramic = std('#fbf8f1', { roughness: .25 });
-  const plate = (x, zz) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.115, .09, .018, 28), ceramic); p.position.set(x, top + .009, zz); shadows(p); scene.add(p); return p; };
+  const solids = [];                                  // upright cylinders for tools/play.html to check hands against
+  const plate = (x, zz) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.115, .09, .018, 28), ceramic); p.position.set(x, top + .009, zz); shadows(p); scene.add(p); solids.push({ n: 'plate', o: p, r: .115, y0: -.009, y1: .009 }); return p; };
   const cup = (name, x, zz, liquid, { mug = false, ry = 0 } = {}) => {
     const g = new THREE.Group();
     const h = mug ? .095 : .075, rad = mug ? .042 : .04;
@@ -181,6 +182,7 @@ export function buildHome(scene) {
     g.position.set(x, top + (mug ? 0 : .008), zz); g.rotation.y = ry; shadows(g); scene.add(g);
     // the level (1 full .. 0 empty): the surface sinks and narrows with the cup's taper
     const setLevel = f => { f = Math.max(0, Math.min(1, f)); g.userData.level = f; const y = h * (.1 + .72 * f); surf.position.y = y; surf.scale.setScalar((.82 + .18 * y / h) * .97 / .96); };
+    solids.push({ n: name, o: g, r: rad, y0: 0, y1: h });
     g.userData = { kind: 'cup', height: h, radius: rad, surf, level: 1, setLevel, handle: new THREE.Vector3(rad + .02, h * .5, 0) };
     objects[name] = g; return g;
   };
@@ -192,6 +194,7 @@ export function buildHome(scene) {
     const j = new THREE.Mesh(jg, std(juice, { roughness: .3 })); j.position.y = .003; g.add(j);
     g.position.set(x, top, zz); shadows(g); gl.castShadow = false; scene.add(g);
     const setLevel = f => { f = Math.max(0, Math.min(1, f)); g.userData.level = f; j.visible = f > .01; j.scale.y = Math.max(.01, f); };
+    solids.push({ n: name, o: g, r: .036, y0: 0, y1: .12 });
     g.userData = { kind: 'cup', height: .12, radius: .036, juice: j, cold: true, level: 1, setLevel };
     objects[name] = g; return g;
   };
@@ -200,12 +203,36 @@ export function buildHome(scene) {
     const shape = new THREE.Shape(); const N = 12;
     for (let i = 0; i <= N * 2; i++) { const a = i / (N * 2) * Math.PI * 2, rr = i % 2 ? .0085 : .011; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr); }
     const path = new THREE.CatmullRomCurve3([new THREE.Vector3(-.075, 0, 0), new THREE.Vector3(0, 0, .012), new THREE.Vector3(.075, 0, 0)]);
-    return new THREE.ExtrudeGeometry(shape, { steps: 24, bevelEnabled: false, extrudePath: path });
+    const part = (u0, u1, n = 12) => new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => path.getPoint(u0 + (u1 - u0) * i / (n - 1))));
+    const stick = u0 => new THREE.ExtrudeGeometry(shape, { steps: 24, bevelEnabled: false, extrudePath: u0 ? part(u0, 1) : path });
+    return { path, part, stick, whole: stick(0) };
   })();
+  // the soft pale inside where a churro was bitten: a small torn, lumpy face
+  const crumbGeo = (() => {
+    const g = new THREE.IcosahedronGeometry(.0112, 3), p = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .13 * Math.sin(v.y * 900 + 1) * Math.cos(v.z * 800); p.setXYZ(i, v.x * .4 * (1 + .5 * Math.sin(v.y * 700) * Math.sin(v.z * 600 + 2)), v.y * k, v.z * k); }
+    g.computeVertexNormals(); return g;
+  })();
+  const doughM = std('#f6e6bd', { roughness: .95 }), cocoaM = std('#3a1a0c', { roughness: .25 });
   const churroM = std('#c98a3e', { roughness: .65 });
   const churro = (name, x, y, zz, ry = 0) => {
-    const c = new THREE.Mesh(churroGeo, churroM); c.position.set(x, y, zz); c.rotation.y = ry; shadows(c); scene.add(c);
-    c.userData = { kind: 'stick', length: .15, radius: .011 };
+    const c = new THREE.Mesh(churroGeo.whole, churroM); c.position.set(x, y, zz); c.rotation.y = ry; shadows(c); scene.add(c);
+    // eaten from its -x end: dip() coats that end in chocolate, bite() takes a mouthful off it
+    const L = .15, ud = c.userData = { kind: 'stick', length: L, radius: .011, biteAt: new THREE.Vector3(-.075, 0, 0) };
+    let cut = 0, coat = 0, coatMesh = null, crumb = null;
+    const dress = () => {
+      if (coatMesh) { c.remove(coatMesh); coatMesh.geometry.dispose(); coatMesh = null; }
+      if (coat > cut + .004) {
+        coatMesh = new THREE.Mesh(new THREE.TubeGeometry(churroGeo.part(cut / L, coat / L), 10, .0121, 12), cocoaM); c.add(coatMesh);
+        if (!cut) { const end = new THREE.Mesh(new THREE.SphereGeometry(.0121, 12, 8), cocoaM); end.scale.x = .3; end.position.copy(ud.biteAt); coatMesh.add(end); }
+      }
+    };
+    ud.dip = () => { coat = cut + .06; dress(); };
+    ud.bite = (len = .04) => {
+      cut = Math.min(L * .7, cut + len); c.geometry = churroGeo.stick(cut / L); ud.biteAt = churroGeo.path.getPoint(cut / L);
+      if (!crumb) { crumb = new THREE.Mesh(crumbGeo, doughM); c.add(crumb); }
+      crumb.position.copy(ud.biteAt); dress();
+    };
     if (name) objects[name] = c; return c;
   };
   // A slice of toast with tomato and a little olive oil. Its outline is a polygon so bites can be cut
@@ -283,42 +310,50 @@ export function buildHome(scene) {
   // who sits where (the scene places people by these spots; the learner sits at the near side)
   const seats = {
     you:   { at: [1.12, 0, 0], yaw: -Math.PI / 2 },      // head of the table, looking down its length
-    madre: { at: [-.3, 0, .78], yaw: Math.PI },
-    hijo:  { at: [-1.12, 0, 0], yaw: Math.PI / 2 },
-    padre: { at: [.3, 0, -.78], yaw: 0 },
+    madre: { at: [-.3, 0, .67], yaw: Math.PI },
+    hijo:  { at: [-1.03, 0, 0], yaw: Math.PI / 2 },
+    padre: { at: [.3, 0, -.67], yaw: 0 },
   };
+  // where each person's palms lie when they aren't doing anything: flat on the table just in from the
+  // edge. That strip (up to about 17 cm in, 20 cm either side) is kept clear of dishes.
+  for (const s of Object.values(seats)) {
+    const f = [Math.sin(s.yaw), Math.cos(s.yaw)], toEdge = Math.abs(f[0]) > .5 ? Math.abs(s.at[0]) - T.w / 2 : Math.abs(s.at[2]) - T.d / 2;
+    const spot = side => new THREE.Vector3(s.at[0] + f[0] * (toEdge + .085) + f[1] * side * .125, top, s.at[2] + f[1] * (toEdge + .085) - f[0] * side * .125);
+    s.rest = { L: spot(1), R: spot(-1) };
+  }
   for (const [k, s] of Object.entries(seats)) chair(k, s.at[0] + Math.sin(s.yaw) * -.06, s.at[2] + Math.cos(s.yaw) * -.06, s.yaw);
 
   // places laid at each seat (plates a little in from the table edge, in front of each person;
   // things to pick up go on each person's right-hand side). Seats: see `seats` (the far end is the son's).
-  plate(.6, 0); plate(-.3, .24); plate(-.6, 0); plate(.3, -.24);
+  plate(.6, 0); plate(-.3, .17); plate(-.53, 0); plate(.3, -.17);
   // the son, at the far end: a churro on his plate, a mug of hot chocolate and orange juice at his right
-  churro('churro', -.6, top + .03, 0, -1.35);       // lying across, the end he bites to his left
-  cup('chocolate', -.8, .22, '#4a2412', { mug: true });
-  glass('zumo', -.66, .34, '#f39c12');
+  churro('churro', -.53, top + .03, 0, -1.35);       // lying across, the end he bites to his left
+  cup('chocolate', -.52, .2, '#4a2412', { mug: true });
+  glass('zumo', -.68, .27, '#f39c12');
   // more churros on a plate to share, near the father
   plate(.12, .06);
   churro('churro2', .12, top + .052, .06, .1); churro(null, .15, top + .03, .09, -.2); churro(null, .08, top + .03, .02, .5); churro(null, .17, top + .03, .02, .9);
   // the mother: toast with tomato and olive oil (salt at hand); the father: coffee; the learner: juice
-  toast('tostada', -.3, .24, Math.PI);
+  toast('tostada', -.3, .17, Math.PI);
   // for the learner, if they ask: toast (Carmen hands it over), hot chocolate (Carmen), a coffee (Antonio)
-  plate(.2, .3).scale.set(.75, 1, .75);
-  toast('tostada2', .2, .3, .15);
-  cup('chocolate2', 0, .37, '#4a2412', { mug: true });
-  cup('cafe2', -.04, -.1, '#2a160c');
-  cup('cafe', .08, -.3, '#2a160c', { ry: Math.PI * .75 });
+  objects.platito = plate(.1, .3); objects.platito.scale.set(.75, 1, .75); objects.platito.userData = { kind: 'dish', radius: .086 };
+  toast('tostada2', .1, .3, .15);
+  cup('chocolate2', -.03, .21, '#4a2412', { mug: true });
+  cup('cafe2', -.05, -.26, '#2a160c');
+  cup('cafe', .1, -.19, '#2a160c', { ry: Math.PI * .75 });
   glass('zumo2', .62, -.24, '#f39c12');
   // salt, sugar, a basket of bread, a jug of juice
   const salt = new THREE.Group();
   const sg = new THREE.Mesh(new THREE.CylinderGeometry(.018, .02, .07, 12), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .5, roughness: .1 })); sg.position.y = .035; salt.add(sg);
   const sw = new THREE.Mesh(new THREE.CylinderGeometry(.016, .018, .045, 12), std('#ffffff', { roughness: .9 })); sw.position.y = .024; salt.add(sw);
   const sc = new THREE.Mesh(new THREE.SphereGeometry(.019, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), std('#c9ccd0', { metalness: .9, roughness: .3 })); sc.position.y = .07; salt.add(sc);
-  salt.position.set(-.12, top, .37); shadows(salt); scene.add(salt); objects.sal = salt;
-  const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.42, top + .03, -.08); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
-  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.25, top + .035, -.3); shadows(basket); scene.add(basket);
-  const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.25, top + .06, -.3); shadows(loaf); scene.add(loaf); objects.pan = loaf;
-  const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(-.48, top + .1, -.33); scene.add(jug);
-  const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(-.48, top + .07, -.33); scene.add(jj);
+  salt.position.set(-.12, top, .06); shadows(salt); scene.add(salt); objects.sal = salt;
+  const sugar = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .06, 20), std('#5a8ab0', { roughness: .3 })); sugar.position.set(-.33, top + .03, -.06); shadows(sugar); scene.add(sugar); objects.azucar = sugar;
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .07, 16, 1, true), std('#b98d55', { side: THREE.DoubleSide })); basket.position.set(-.29, top + .035, -.27); shadows(basket); scene.add(basket);
+  const loaf = new THREE.Mesh(new THREE.CapsuleGeometry(.03, .16, 6, 12), std('#d9a560')); loaf.rotation.z = Math.PI / 2; loaf.rotation.y = .4; loaf.position.set(-.29, top + .06, -.27); shadows(loaf); scene.add(loaf); objects.pan = loaf;
+  const jug = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .2, 20), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .05 })); jug.position.set(-.53, top + .1, -.33); scene.add(jug);
+  const jj = new THREE.Mesh(new THREE.CylinderGeometry(.046, .056, .14, 20), std('#f39c12', { transparent: true, opacity: .9 })); jj.position.set(-.53, top + .07, -.33); scene.add(jj);
+  solids.push({ n: 'salt', o: salt, r: .02, y0: 0, y1: .085 }, { n: 'sugar', o: sugar, r: .04, y0: -.03, y1: .03 }, { n: 'basket', o: basket, r: .13, y0: -.035, y1: .035 }, { n: 'jug', o: jug, r: .06, y0: -.1, y1: .1 });
   objects.naranjas = bowl;
 
   // ---- steam over the hot drinks (it fades while a cup is lifted)
@@ -333,7 +368,7 @@ export function buildHome(scene) {
   }
 
   return {
-    objects,
+    objects, solids,
     obstacles: [],
     ambience: 'home',
     seats,

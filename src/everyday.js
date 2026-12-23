@@ -223,7 +223,15 @@ export class Everyday extends Rigged {
   }
 
   // sit down on / get up from a chair: the body moves to the seat spot over the transition
-  sit(on = true) { this.seated = on; }
+  // rest: { L, R } points on the table where the palms lie when the hands have nothing to do
+  sit(on = true, rest = null) {
+    this.seated = on;
+    this.restHands = on && rest ? Object.fromEntries(['L', 'R'].map(side => [side, () => {
+      // the arm aims the hand anchor, which is well below a palm-down hand: aim so the palm itself lies on the spot
+      const hand = this.bones[`hand_${side.toLowerCase()}`], cm = hand.getWorldScale(new THREE.Vector3()).x;
+      return rest[side].clone().add(new THREE.Vector3(0, REST_H * cm, 0)).add(new THREE.Vector3(0, this[`hand${side}`].position.y * cm, 0).applyQuaternion(this.gripQ[side]));
+    }])) : null;
+  }
 
   // A smile for a while (amount 0..1), or a laugh: a broad smile, squinting eyes, the jaw bouncing.
   // Smiles are kept gentle (a big toothy smile looks wrong on these faces): amount is capped.
@@ -249,7 +257,8 @@ export class Everyday extends Rigged {
     if (name === 'laugh') this.laugh(Math.max(1.4, seconds));
     else if (['wave', 'thumbsUp', 'welcome', 'beckon', 'nod'].includes(name)) this.smile(name === 'nod' ? .5 : .8, seconds + 1.2);
     // seated: only seated clips (a standing clip would stand the legs up); the rest is procedural
-    const a = this.seated ? this.sitActs[name] : this.gestureActions[name];
+    // (at a table the filmed seated gestures, made without one, would swing the hands up through it)
+    const a = this.seated ? (this.restHands ? null : this.sitActs[name]) : this.gestureActions[name];
     if (this.seated && !a) return super.gesture(name, seconds);
     if (!a || (this.holding && name === 'wave')) return super.gesture(name, seconds);
     if (name === 'nod' || name === 'shake') super.gesture(name, Math.min(seconds, 1.2));   // the captured nod is subtle: add a clear one
@@ -351,8 +360,28 @@ export class Everyday extends Rigged {
     for (let i = 0; i < this.allBones.length; i++) { const o = this.allBones[i], p = this.animPose[i]; p.q.copy(o.quaternion); p.p.copy(o.position); }
     // lean: the upper body tips forward (lean) and to its own left (leanSide, negative = right)
     // from the lower back: hugs, la bise
-    this.leanCur ||= 0; spring(this, 'leanCur', this.lean || 0, dt, 6);
-    this.leanSideCur ||= 0; spring(this, 'leanSideCur', this.leanSide || 0, dt, 6);
+    // sitting back too far to reach the table with resting hands: sit in until the arms are comfortably bent
+    if (this.seated && this.restHands && this.gripOff) {
+      const sh = this.shoulderWorld('R'), palm = this.restHands.R(), far = Math.hypot(sh.x - palm.x, sh.y - palm.y, sh.z - palm.z);
+      this.seatLean = clamp((this.seatLean || 0) + clamp((far - (this.len.a + this.len.b) * .97) * 4, -.3, .3) * dt * (this.lean ? 0 : 1), 0, .2);
+    }
+    // reaching for something, or carrying it, beyond arm's length: lean after it, forward and to that side
+    this.reachF ||= 0; this.reachS ||= 0;
+    if (this.seated && this.ik.R && this.len) {
+      const g = this.group, T = g.worldToLocal(this.ik.R.fn()), sh = g.worldToLocal(this.shoulderWorld('R')), D = T.sub(sh), L = (this.len.a + this.len.b) * .97;
+      const over = clamp((D.length() - L) * 6, -.5, .9) * dt, h = Math.hypot(D.x, D.z) || 1;
+      this.reachF = clamp(this.reachF + over * Math.max(0, D.z / h), 0, .35);
+      this.reachS = clamp(this.reachS + (over > 0 ? over * D.x / h : -Math.sign(this.reachS) * Math.min(Math.abs(this.reachS), -over)), -.12, .12);
+    } else { const k = Math.exp(-dt * 5); this.reachF *= k; this.reachS *= k; }
+    // Sitting, a back never tips more than about 12 degrees past upright, however far the reach. (Some of the
+    // filmed sitting poses lean back in the chair, so what counts is the back's real angle, not what is added.)
+    let most = 9;
+    if (this.seated && this.bones.neck_01) {
+      const g = this.group, n = g.worldToLocal(this.bones.neck_01.getWorldPosition(new THREE.Vector3())).sub(g.worldToLocal(this.bones.pelvis.getWorldPosition(new THREE.Vector3())));
+      most = clamp((.21 - Math.atan2(n.z, n.y)) / .7, 0, .55);          // (bent at the waist, only about .7 of it shows in the whole back)
+    }
+    this.leanCur ||= 0; spring(this, 'leanCur', Math.min(Math.max(this.lean || 0, this.seated ? this.seatLean || 0 : 0) + this.reachF, most), dt, 6);
+    this.leanSideCur ||= 0; spring(this, 'leanSideCur', (this.leanSide || 0) + this.reachS, dt, 6);
     if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002) && this.bones.spine_01) {
       const sp = this.bones.spine_01;
       (this.leanBaseQ ||= new THREE.Quaternion()).copy(sp.quaternion);
@@ -376,8 +405,8 @@ export class Everyday extends Rigged {
       // a gesture using this arm brings its own hand shape and palm direction
       const gh = this.gestureHand?.includes(side) ? GESTURE_HANDS[this.gestureName] : null;
       const sideX = side === 'R' ? -1 : 1;
-      const palmFn = gh?.palm ? () => new THREE.Vector3(gh.palm[0] * sideX, gh.palm[1], gh.palm[2]).applyQuaternion(this.group.quaternion) : this.palm[side];
-      const wantW = palmFn && (this.ik[side] || gh) ? 1 : 0;
+      const palmFn = gh?.palm ? () => new THREE.Vector3(gh.palm[0] * sideX, gh.palm[1], gh.palm[2]).applyQuaternion(this.group.quaternion) : this.palm[side] || (this.resting[side] ? () => new THREE.Vector3(0, -1, 0) : null);
+      const wantW = palmFn && (this.ik[side] || gh || this.resting[side]) ? 1 : 0;
       spring(this.wristW, side, wantW, dt, 9);
       const w = Math.min(this.wristW[side], ikOn);
       // letting go (no palm wanted any more): keep the last palm direction while the wrist eases back
@@ -427,7 +456,7 @@ export class Everyday extends Rigged {
           fore.getWorldQuaternion(_qa);
           const F = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();
           // round a glass: the wrist bends so the hand is square to it (the fingers wrap level, thumb side up)
-          const gx = this.gripAxis[side]?.();
+          const gx = this.gripAxis[side]?.() || (this.resting[side] ? new THREE.Vector3(0, 1, 0) : null);   // (resting: level with the table)
           if (gx) this.axisCur[side] = gx.clone().applyQuaternion(back);
           spring(this.axisW, side, gx ? 1 : 0, dt, 9);
           if (this.axisW[side] > .001 && this.axisCur[side]) {
@@ -445,7 +474,7 @@ export class Everyday extends Rigged {
         }
       }
       // fingers
-      const poseName = gh?.hand || this.handPose[side];
+      const poseName = gh?.hand || (this.resting[side] && !HAND_POSES[this.handPose[side]] ? 'rest' : this.handPose[side]);
       const pose = HAND_POSES[poseName];
       const fw = pose ? 1 : 0;
       // finger angles ease from one hand shape to the next (open -> grip closes, not snaps)
@@ -551,12 +580,15 @@ const PALM = new THREE.Vector3(0, 1, 0), GRIP_OUT = 4.6;
 const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _qd = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
 // Finger curl (radians) per finger [thumb, index, middle, ring, pinky] and joint [base, mid, tip]; thumb spread in s.
+const REST_H = 2.6;   // cm from the table to the hand bone when the palm lies flat
 const HAND_POSES = {
+  rest: { c: [[-.1, -.1, 0], [-.1, .1, .15], [-.15, .1, .15], [-.18, .08, .12], [-.36, .05, .08]], s: .35 },     // lying on the table
   open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },
   grip: { c: [[.35, .35, .25], [.75, .7, .45], [.8, .72, .45], [.85, .75, .45], [.9, .78, .45]], s: .25 },
   cup: { c: [[.2, .2, .1], [.35, .4, .25], [.35, .4, .25], [.4, .45, .25], [.45, .45, .25]], s: .1 },
   pinch: { c: [[.3, .35, .3], [.5, .55, .4], [.55, .6, .4], [.75, .8, .5], [.85, .85, .5]], s: .35 },     // holding a slice by its edge
-  glass: { c: [[.3, .25, .2], [.6, .65, .4], [.62, .7, .4], [.65, .7, .4], [.7, .7, .4]], s: .25 },     // round a tumbler
+  rim: { c: [[.55, .5, .3], [.06, .12, .1], [.07, .12, .1], [.09, .14, .1], [.12, .16, .1]], s: .1 },     // fingers over a plate's rim, thumb under
+  glass: { c: [[.3, .25, .2], [.6, .6, .4], [.5, .6, .4], [.4, .55, .35], [.2, .45, .3]], s: .25 },     // round a tumbler
   stick: { c: [[.1, .3, .5], [.8, 1.1, .8], [.85, 1.15, .8], [.9, 1.15, .8], [.95, 1.2, .8]], s: .3 },     // a loose fist round a churro
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
   point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },

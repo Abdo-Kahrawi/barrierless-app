@@ -5,6 +5,7 @@
 // (sunk 15 cm below the kerb), far sidewalk x -8..-5. Building fronts at x = 5 and x = -8.
 import * as THREE from 'three';
 import { sky } from './forest.js';
+import { Shops, kindOf } from './shops.js';
 
 function rng(seed) {
   return () => {
@@ -21,6 +22,7 @@ const HOUSE = { z0: -1, z1: 7, doorZ: 3, front: 5, num: '12' };
 const HOUSE11 = { z0: 7, z1: 15, doorZ: 11, front: 5, num: '11', tint: true };
 const HOUSES_Z = [HOUSE.z0, HOUSE11.z1];
 let PARIS = false;   // set by buildStreet: European old-town street (Paris or Madrid) instead of a generic city
+let SHOPS = null;    // the rooms and goods behind the shop windows (see shops.js)
 let SPAIN = false;   // Madrid variant: warm stucco, terracotta roofs, Spanish signs
 
 function canvasTex(w, h, draw, repeat = [1, 1]) {
@@ -142,9 +144,17 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
   const frontM = new THREE.MeshStandardMaterial({ map: front, roughness: .9 });
   // BoxGeometry face order: +x, -x, +y, -y, +z, -z
   const mats = side === 'right' ? [plain, frontM, plain, plain, plain, plain] : [frontM, plain, plain, plain, plain, plain];
-  const m = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), mats);
-  if (side === 'right') front.repeat.set(-1, 1), front.offset.set(1, 0);   // read left-to-right from the street
-  m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+  // A shop has a real room behind its glass, so there the solid part of the building starts above the
+  // window (B); below it there is only the block behind the room.
+  const kind = opts.sign && kindOf(opts.sign), B = kind ? 2.74 : 0, depth = opts.enter ? 4 : 2.4;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(d, h - B, w), mats);
+  front.repeat.set(1, (h - B) / h); front.offset.set(0, B / h);
+  if (kind) {
+    const back = new THREE.Mesh(new THREE.BoxGeometry(d - depth, B, w), plain);
+    back.position.set((x0 + x1) / 2 + (side === 'right' ? depth : -depth) / 2, B / 2, (z0 + z1) / 2); back.castShadow = true; scene.add(back);
+  }
+  if (side === 'right') front.repeat.x = -1, front.offset.x = 1;   // read left-to-right from the street
+  m.position.set((x0 + x1) / 2, (h + B) / 2, (z0 + z1) / 2);
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
   // 3D details: cornice, awning over the shop
@@ -152,7 +162,7 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(.5, .35, w + .2), std(opts.trim));
   cornice.position.set(fx + dir * .2, h - .2, (z0 + z1) / 2); cornice.castShadow = true; scene.add(cornice);
   if (opts.paris) parisTop(scene, { fx, dir, z0, z1, h, w }, r);
-  if (opts.sign) shopfront(scene, { fx, dir, z0, z1 }, opts, r);
+  const door = opts.sign && shopfront(scene, { fx, dir, z0, z1 }, opts, r, kind, depth);
   if (opts.awning) {
     const aw = canvasTex(64, 16, (ctx, W, H) => {
       for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#f5f1e6' : opts.awning; ctx.fillRect(i * 8, 0, 8, H); }
@@ -161,6 +171,7 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
     const a = new THREE.Mesh(new THREE.BoxGeometry(1.4, .05, w - 1), new THREE.MeshStandardMaterial({ map: aw, roughness: .9 }));
     a.position.set(fx + dir * .66, 3.8, (z0 + z1) / 2); a.rotation.z = dir * .3; a.castShadow = true; scene.add(a);
   }
+  return door;
 }
 
 // Haussmann details: continuous balconies on the 2nd and top floors, a grey zinc mansard roof with dormers and chimneys.
@@ -328,7 +339,7 @@ function envMap() {
 }
 
 // Wooden shopfront: pilasters, a sign board, a low bulkhead, real glass and a door.
-function shopfront(scene, { fx, dir, z0, z1 }, opts, r) {
+function shopfront(scene, { fx, dir, z0, z1 }, opts, r, kind, depth) {
   const w = z1 - z0, zc = (z0 + z1) / 2, out = x => fx + dir * x;
   const paint = std(opts.shopColor, { roughness: .55 });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
@@ -355,7 +366,9 @@ function shopfront(scene, { fx, dir, z0, z1 }, opts, r) {
   // glass with a low bulkhead under it (both sides of the door)
   const glassM = new THREE.MeshPhysicalMaterial({ color: '#cfdde4', roughness: .03, metalness: .1, transparent: true, opacity: .16,
     envMap: envMap(), envMapIntensity: 1.4 });
-  for (const [a, b] of [[z0 + .35, doorZ - .75], [doorZ + .75, z1 - .35]]) {
+  const bays = [[z0 + .35, doorZ - .75], [doorZ + .75, z1 - .35]];
+  if (kind) SHOPS.room({ fx, dir, z0, z1 }, kind, bays, doorZ, depth);
+  for (const [a, b] of bays) {
     if (b - a < .4) continue;
     add(new THREE.BoxGeometry(.2, .55, b - a), paint, out(.08), .275, (a + b) / 2);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(b - a, 2.15), glassM);
@@ -363,12 +376,17 @@ function shopfront(scene, { fx, dir, z0, z1 }, opts, r) {
     add(new THREE.BoxGeometry(.05, 2.15, .04), paint, out(.05), 1.65, (a + b) / 2);       // mullion
     add(new THREE.BoxGeometry(.06, .04, b - a), paint, out(.05), 2.2, (a + b) / 2);       // transom bar
   }
-  // the door: wood with a glazed upper half and a brass handle, set back a little
-  add(new THREE.BoxGeometry(.06, 2.35, 1.0), paint, out(-.12), 1.175, doorZ);
-  const dg = new THREE.Mesh(new THREE.PlaneGeometry(.7, 1.25), glassM);
-  dg.rotation.y = face; dg.position.set(out(-.085), 1.6, doorZ); scene.add(dg);
-  add(new THREE.SphereGeometry(.035, 10, 8), std('#c9a54a', { metalness: .9, roughness: .25 }), out(-.06), 1.05, doorZ + .38);
-  add(new THREE.BoxGeometry(.3, .04, 1.1), std('#3a3a3a'), out(-.02), .02, doorZ);       // step
+  // the door: a wooden frame round a tall pane, a brass handle, set back a little; it swings inward
+  const hinge = new THREE.Group(); hinge.position.set(out(-.12), 0, doorZ - .49); scene.add(hinge);
+  const part = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; hinge.add(o); return o; };
+  part(new THREE.BoxGeometry(.06, .8, .98), paint, 0, .42, .49);
+  part(new THREE.BoxGeometry(.06, .16, .98), paint, 0, 2.27, .49);
+  for (const z of [.07, .91]) part(new THREE.BoxGeometry(.06, 2.33, .14), paint, 0, 1.185, z);
+  part(new THREE.PlaneGeometry(.72, 1.4), glassM, 0, 1.5, .49).rotation.y = face;
+  for (const s of [-1, 1]) part(new THREE.SphereGeometry(.035, 10, 8), std('#c9a54a', { metalness: .9, roughness: .25 }), s * .06, 1.05, .9);
+  add(new THREE.BoxGeometry(.1, .42, 1.0), paint, out(-.1), 2.56, doorZ);                 // panel over the door
+  add(new THREE.BoxGeometry(.3, .03, 1.1), std('#3a3a3a'), out(-.02), .003, doorZ);      // step
+  return { z: doorZ, angle: 0, set(a) { this.angle = a; hinge.rotation.y = -dir * a; } };
 }
 
 function profile(pts) {
@@ -709,7 +727,8 @@ export function buildStreet(scene, { style } = {}) {
   if (PARIS) shops.splice(0, shops.length, ...(SPAIN ? spanishShops : parisShops));
   const walls = SPAIN ? ['#e3b673', '#d98c5f', '#eed79a', '#e6a98f', '#efe6d3', '#d7a15c'] : PARIS ? ['#e8dec8', '#e2d6bd', '#ebe3d1', '#ddd0b5', '#e6dbc3'] : ['#d9c7a7', '#c99c7a', '#b9c3c9', '#e2d6c1', '#a56a52', '#c7b08a', '#9fa8a3', '#d4b59a'];
   const trims = SPAIN ? ['#f4efe4', '#fbf6ea'] : PARIS ? ['#f2ecdd', '#efe7d4'] : ['#f3eee3', '#e8dcc4', '#5b5148', '#f1e7d0'];
-  let k = 0;
+  SHOPS = new Shops(scene);
+  let k = 0, shopDoor = null;
   for (const side of ['right', 'left']) {
     let j = side === 'left' ? Math.floor(shops.length / 2) : 0;   // the two sides start half a list apart: facing shops differ
     for (let z = -70; z < 100;) {
@@ -722,11 +741,12 @@ export function buildStreet(scene, { style } = {}) {
         ? { wall: walls[k % walls.length], trim: trims[k % trims.length], brick: false, paris: true, signBg: shop.shopColor, signFg: '#e8c66a', ...shop }
         : { wall: walls[k % walls.length], trim: trims[k % trims.length], brick: r() < .5, signBg: '#1d1d1d', signFg: '#f3e6c4', ...shop, awning: r() < .7 ? shop.awning : null };
       const h = SPAIN ? 3.6 + (3 + Math.floor(r() * 2)) * 3 + .4 : PARIS ? 3.6 + 5 * 3 + .4 : 9 + Math.floor(r() * 4) * 3;
-      if (side === 'right') building(scene, { x0: 5, x1: 15, z0: z, z1, h, side }, r, opts);
+      if (side === 'right') { opts.enter = z === HOUSES_Z[1]; const dr = building(scene, { x0: 5, x1: 15, z0: z, z1, h, side }, r, opts); if (opts.enter) shopDoor = dr; }   // `enter`: the shop beside the houses, which people go into
       else building(scene, { x0: -18, x1: -8, z0: z, z1, h, side }, r, opts);
       z = z1; k++;
     }
   }
+  SHOPS.build();
   // close the vista at both ends
   building(scene, { x0: -18, x1: 15, z0: -82, z1: -72, h: 18, side: 'left' }, r, { wall: '#c9b9a0', trim: '#efe6d4', sign: SPAIN ? 'Hotel Sol' : PARIS ? 'Hôtel du Parc' : 'HOTEL', signBg: '#1d1d1d', signFg: '#f3e6c4', shopColor: '#3a3a3a', paris: PARIS });
 
@@ -739,13 +759,14 @@ export function buildStreet(scene, { style } = {}) {
   for (let z = -53; z < 100; z += 14) {
     if (Math.abs(z - HOUSE.doorZ) < 3 || Math.abs(z - HOUSE11.doorZ) < 3) continue;
     streetTree(scene, 2.65, z, r); streetTree(scene, -5.6, z + 3, r);
-    obstacles.push({ x: 2.65, z, r: .3 });
+    obstacles.push({ x: 2.65, z, r: .3 }, { x: -5.6, z: z + 3, r: .2 });
   }
   if (!PARIS) bench(scene, 4.5, 33, -Math.PI / 2);
-  bench(scene, -7.4, 20, Math.PI / 2); bench(scene, 4.5, 17.2, -Math.PI / 2);
-  obstacles.push({ x: 4.5, z: 33, r: .6 }, { x: 4.5, z: 17.2, r: .6 });
+  bench(scene, -7.4, 20, Math.PI / 2); bench(scene, 4.5, 7.2, -Math.PI / 2);   // (between the two houses, clear of the doors)
+  obstacles.push({ x: 4.5, z: 33, r: .6 }, { x: 4.5, z: 7.2, r: .6 });
   for (const [x, z] of [[2.5, 26], [-5.4, 9], [2.5, -12]]) {
     const bin = new THREE.Mesh(new THREE.CylinderGeometry(.25, .22, .9, 14), std('#2f4a3a', { metalness: .3 })); bin.position.set(x, .45, z); bin.castShadow = true; scene.add(bin);
+    obstacles.push({ x, z, r: .25 });
   }
   if (PARIS) {
     cafeTerrace(scene, r);
@@ -773,15 +794,17 @@ export function buildStreet(scene, { style } = {}) {
   }
 
   const door = house(scene), door11 = house(scene, HOUSE11);
+  for (const h of [HOUSE, HOUSE11]) for (const s of [-1, 1]) obstacles.push({ x: h.front - .35, z: h.doorZ + s * .875, r: .3 });   // the potted plants either side of each door
   return {
     objects: {},
     door,
-    doors: { '12': door, '11': door11 },
+    doors: { '12': door, '11': door11, shop: shopDoor },
     obstacles,
     ambience: 'street',
     targets: {
       door: () => new THREE.Vector3(HOUSE.front, 1.6, HOUSE.doorZ),
       door11: () => new THREE.Vector3(HOUSE11.front, 1.6, HOUSE11.doorZ),
+      shop: () => new THREE.Vector3(5, 1.5, shopDoor.z),
       house: () => new THREE.Vector3(HOUSE.front, 4, HOUSE.doorZ),
     },
     update(t, dt = 0) {
