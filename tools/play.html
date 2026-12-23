@@ -1,20 +1,22 @@
 <!doctype html><html><head><base href="../"></head><body>
 <!-- Dev check: plays a whole scene fast, without drawing. ?scene=desayuno&answers=hola,churros,zumo,rico&replays=0,1
-     Prints the steps played, any error, and twitches of the right hands. -->
+     Prints the steps played, any error, and twitches of the hands, head and hips. tools/check.mjs runs this for every scene and judges the result. -->
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { buildHome } from './src/worlds/home.js';
 import { buildStreet } from './src/worlds/street.js';
+import { buildForest } from './src/worlds/forest.js';
+import { Squirrel } from './src/actors.js';
 import { Everyday } from './src/everyday.js';
 import { Director } from './src/director.js';
 const answers = (new URLSearchParams(location.search).get('answers') || 'hola,churros,zumo,rico').split(',');
 const trace = new URLSearchParams(location.search).get('trace')?.split(',').map((x, i) => i === 1 || i === 2 ? +x : x);
 const name = new URLSearchParams(location.search).get('scene') || 'desayuno', def = await fetch(`./scenes/${name}.json`).then(x => x.json());
-const s = new THREE.Scene(), world = def.world === 'home' ? buildHome(s) : buildStreet(s, { style: def.world }), camera = new THREE.PerspectiveCamera(); s.add(camera);
+const s = new THREE.Scene(), world = def.world === 'home' ? buildHome(s) : def.world === 'forest' || !def.world ? buildForest(s) : buildStreet(s, { style: def.world }), camera = new THREE.PerspectiveCamera(); s.add(camera);
 const actors = {}, out = [];
 await Promise.all(Object.entries(def.actors).map(async ([id, a]) => {
-  const p = actors[id] = await Everyday.create({ ...a, name: id }), seat = a.seat && world.seats[a.seat];
+  const p = actors[id] = a.type === 'squirrel' ? new Squirrel() : await Everyday.create({ ...a, name: id }), seat = a.seat && world.seats[a.seat];
   p.group.position.set(...(seat ? seat.at : a.at)); p.setYaw(seat ? seat.yaw : (a.yaw || 0) * Math.PI / 180); if (seat) { p.sit(true, seat.rest); p.seatW = 1; for (let i = 0; i < 60; i++) p.update(1 / 30, 0); } s.add(p.group);
 }));
 const no = new Proxy({}, { get: () => () => {} });
@@ -26,11 +28,17 @@ const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, 
 d.think = async () => null;                            // scripted lines, never the live model
 d.startExtras?.(def.actors);
 d.placeCamera(def.camera);
-const step = d.step.bind(d); d.step = x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.object || ''}`); return step(x); };
-const bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm`); h.from = t; h.max = 0; } h.last = t; h.max = Math.max(h.max, cm); };
+const step = d.step.bind(d); const marks = [], busy = {}, fades = [];      // what was going on when; what each person is handling; when the view was black
+d.step = async x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.object || ''} ${x.text || ''}`); marks.push([d.time, `${x.do} ${x.who || x.a || ''} ${x.text || x.name || x.object || ''}`.trim()]);
+  const own = x.who && !x.nowait && [x.object, x.dip, ...(x.carry || [])].filter(Boolean); if (own?.length) busy[x.who] = own.map(n => world.objects[n]);
+  try { return await step(x); } finally { if (own?.length) delete busy[x.who]; } };
+const why = new URLSearchParams(location.search).has('why'), states = {};      // ?why : what the body was doing in the frames around each twitch
+const fade = d.fade.bind(d); d.fade = to => { if (to) fades.push([d.time + .3, Infinity]); else fades.at(-1)[1] = d.time + .1; return fade(to); };
+const bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
 const walks = new URLSearchParams(location.search).has('walks'), going = {}; let camLast, camRun;      // ?walks: how fast you walk, and who arrives when
 let state = 'running', t = 0; d.run(def.steps).then(() => state = 'finished', e => state = 'ERROR ' + e.stack);
-const hist = Object.fromEntries(Object.keys(actors).map(k => [k, []])), dt = 1 / 60, wall = performance.now();
+const people = Object.entries(actors).filter(([, a]) => a.bones), BONES = ['hand_r', 'hand_l', 'Head', 'pelvis'];      // the squirrel has no skeleton to measure
+const hist = Object.fromEntries(people.flatMap(([k, a]) => BONES.filter(b => a.bones[b]).map(b => [`${k} ${b}`, []]))), dt = 1 / 60, wall = performance.now();
 const ch = new MessageChannel(), turn = () => new Promise(r => { ch.port1.onmessage = r; ch.port2.postMessage(0); });
 // ?shots=70,72.5 : what you would see at those moments
 const shots = (new URLSearchParams(location.search).get('shots') || '').split(',').filter(Boolean).map(Number); let gl, sheet, shot = 0;
@@ -38,32 +46,36 @@ if (shots.length) { gl = new THREE.WebGLRenderer({ antialias: true, preserveDraw
   camera.fov = 52; camera.aspect = 1.5; camera.near = .05; camera.far = 400; camera.updateProjectionMatrix(); sheet = document.createElement('canvas'); sheet.width = 1800; sheet.height = 400 * Math.ceil(shots.length / 3); document.body.prepend(sheet); }
 while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
   t += dt; d.update(dt); world.update(d.time, dt);
-  for (const [k, a] of Object.entries(actors)) { a.update(dt, d.time); hist[k].push(a.bones.hand_r.getWorldPosition(new THREE.Vector3())); }
+  for (const a of Object.values(actors)) a.update(dt, d.time);
+  if (why) for (const [k, a] of people) (states[k] ||= []).push([a.speed || 0, a.group.rotation.y, a.group.position.x, a.group.position.z, ...['R', 'L'].flatMap(s => [a.ikW?.[s] || 0, a.wristW?.[s] || 0]), a.gW || 0, a.leanCur || 0, a.lookW || 0,
+    a.mixer._actions.filter(x => x.getEffectiveWeight() > .001).map(x => `${x.getClip().name.replace(/^._/, '')}:${x.getEffectiveWeight().toFixed(2)}@${x.time.toFixed(2)}/${x.getClip().duration.toFixed(2)}`).join(' '), a.gestureName || '']);
+  for (const [k, a] of people) for (const b of BONES) hist[`${k} ${b}`]?.push(a.bones[b].getWorldPosition(new THREE.Vector3()));
   if (trace && t > trace[1] && t < trace[2]) {      // ?trace=carmen,42.2,42.4,tostada : frame by frame, cm
     const a = actors[trace[0]], o = world.objects[trace[3]] || a.group, c = v => v.toArray().map(n => (n * 100).toFixed(1)).join(','), G = v => new THREE.Vector3(...v);
-    out.push(`TRACE ${t.toFixed(3)} hand ${c(a.bones.hand_r.getWorldPosition(G([0, 0, 0])))} elbow ${c(a.bones.lowerarm_r.getWorldPosition(G([0, 0, 0])))} target ${a.ik.R ? c(a.ik.R.fn()) : '-'} obj ${c(o.position)} q ${o.quaternion.toArray().map(n => n.toFixed(2))} off ${c(a.gripOff.R)} ikW ${a.ikW.R.toFixed(2)} wristW ${a.wristW.R.toFixed(2)} pose ${a.handPose.R} pd ${a.palmDir?.R ? c(a.palmDir.R) : '-'} palm ${a.palm.R ? c(a.palm.R()) : '-'} smooth ${a.ikT.R ? c(a.ikT.R.off) : '-'}`);
+    out.push(`TRACE ${t.toFixed(3)} hand ${c(a.bones.hand_r.getWorldPosition(G([0, 0, 0])))} elbow ${c(a.bones.lowerarm_r.getWorldPosition(G([0, 0, 0])))} target ${a.ik.R ? c(a.ik.R.fn()) : '-'} obj ${c(o.position)} q ${o.quaternion.toArray().map(n => n.toFixed(2))} off ${c(a.gripOff.R)} ikW ${a.ikW.R.toFixed(2)} wristW ${a.wristW.R.toFixed(2)} pose ${a.handPose.R} pd ${a.palmDir?.R ? c(a.palmDir.R) : '-'} palm ${a.palm.R ? c(a.palm.R()) : '-'} smooth ${a.ikT.R ? c(a.ikT.R.off) : '-'} lean ${[a.leanCur, a.reachF, a.reachS, a.seatLean].map(n => (n || 0).toFixed(3))} back ${backs[trace[0] + ' now']?.toFixed(1)} roll ${a.roll.R?.toFixed(2)} lips ${c(a.lipsWorld())} head ${c(a.bones.Head.getWorldPosition(G([0, 0, 0])))} chest ${c(a.bones.spine_03.getWorldPosition(G([0, 0, 0])))} fwd ${c(a.lipsWorld().sub(a.mouthWorld()).setY(0).normalize())}`);
   }
-  if (world.seats) for (const [k, a] of Object.entries(actors)) {      // how far each back leans over (degrees), per step
+  if (world.seats) for (const [k, a] of people) {      // how far each back leans over (degrees), per step
     const v = a.bones.neck_01.getWorldPosition(new THREE.Vector3()).sub(a.bones.pelvis.getWorldPosition(new THREE.Vector3())), deg = Math.acos(v.y / v.length()) * 57.3 * Math.sign(v.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(a.group.quaternion)) || 1);
-    const key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (document.body.dataset.step.includes(k) || deg > (backs[k + ' max'] ?? -99)) { backs[key] = Math.max(backs[key] ?? -99, deg); } backs[k + ' max'] = Math.max(backs[k + ' max'] ?? -99, deg);
+    backs[k + ' now'] = deg; const key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (document.body.dataset.step.includes(k) || deg > (backs[k + ' max'] ?? -99)) { backs[key] = Math.max(backs[key] ?? -99, deg); } backs[k + ' max'] = Math.max(backs[k + ' max'] ?? -99, deg);
   }
   const holding = world.objects && Object.values(world.objects).some(o => o?.userData?.held);
   if (shots[shot] <= t) { gl.render(s, camera); sheet.getContext('2d').drawImage(gl.domElement, shot % 3 * 600, Math.floor(shot / 3) * 400); if (!shot++) { const px = new Uint8Array(4), g = gl.getContext(), t0 = performance.now(); for (let i = 0; i < 40; i++) { gl.render(s, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } out.push(`DRAW ${((performance.now() - t0) / 40).toFixed(1)}ms a frame, instanced ${s.children.filter(o => o.isInstancedMesh).length}, calls ${gl.info.render.calls} triangles ${gl.info.render.triangles}`); } }
-  if (world.obstacles) for (const [k, a] of Object.entries(actors)) {     // walking through street furniture, or through a wall
+  if (world.obstacles) for (const [k, a] of people) {     // walking through street furniture, or through a wall
     const p = a.group.position; for (const o of world.obstacles) { const m = (o.r + .2 - Math.hypot(p.x - o.x, p.z - o.z)) * 100; if (m > 0) { const key = `${k} at ${o.x},${o.z}`; bumps[key] = Math.max(bumps[key] || 0, m); } }
     if (p.x > 4.85 && p.x < 5.35 && !Object.values(world.doors).some((d, i) => Math.abs(p.z - (d.z ?? [11, 3][i])) < .3 && d.angle > .8)) bumps[`${k} wall z ${p.z.toFixed(1)}`] = 1;
     if (k === new URLSearchParams(location.search).get('path') && a.goal && Math.round(t * 60) % 20 === 0) out.push(`PATH ${k} ${t.toFixed(1)} ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
   }
-  if (world.seats && holding) for (const [k, a] of Object.entries(actors)) if (a.ik.R && a.ikW.R > .98 && a.ikT.R?.off.length() < .01 && !a.gestureHand?.includes('R')) {   // an arm too short for what it holds
+  if (world.seats && holding) for (const [k, a] of people) if (a.ik.R && a.ikW.R > .98 && a.ikT.R?.off.length() < .01 && !a.gestureHand?.includes('R')) {   // an arm too short for what it holds
     const m = a.handR.getWorldPosition(new THREE.Vector3()).distanceTo(a.ik.R.fn()) * 100, key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (m > 1.5 && m > (misses[key]?.[0] || 0)) misses[key] = [m, t];
   }
-  if (world.solids) for (const [k, a] of Object.entries(actors)) for (const S of ['L', 'R']) {   // hands inside dishes or the table
+  if (world.solids) for (const [k, a] of people) for (const S of ['L', 'R']) {   // hands inside dishes or the table
     const J = a.fingers[S].filter(f => f.f).map(f => f.bone.getWorldPosition(new THREE.Vector3())), h = a.bones[`hand_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
     const e = a.bones[`lowerarm_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
     J.push(h); const F = [h.clone().lerp(e, .3), h.clone().lerp(e, .6)]; J.push(...F);
     for (const p of J) {
       if (Math.abs(p.x) < .8 && Math.abs(p.z) < .45 && p.y < .76 + .003 && p.y > .6) hit(`${k} ${S} table${F.includes(p) ? ' (forearm)' : ''}`, (.763 - p.y) * 100);
       for (const s of world.solids) {
+        if (busy[k]?.includes(s.o)) continue;      // fingers round the thing they are using
         const c = s.o.getWorldPosition(new THREE.Vector3()), dy = Math.min(p.y - c.y - s.y0, c.y + s.y1 - p.y), dr = s.r * s.o.scale.x - Math.hypot(p.x - c.x, p.z - c.z);
         if (dy > 0 && dr > 0) hit(`${k} ${S} ${s.n}${F.includes(p) ? ' (forearm)' : ''}`, Math.min(dy, dr) * 100);
       }
@@ -71,21 +83,21 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
   }
   if (walks) {
     const c = d.camBase; if (d.camWalking && camLast) { camRun ||= { t0: t, d: 0, near: 9 }; camRun.d += c.distanceTo(camLast);
-      for (const [k, a] of Object.entries(actors)) { const g = Math.hypot(a.group.position.x - c.x, a.group.position.z - c.z); if (g < camRun.near) { camRun.near = g; camRun.who = k; } } }
+      for (const [k, a] of people) { const g = Math.hypot(a.group.position.x - c.x, a.group.position.z - c.z); if (g < camRun.near) { camRun.near = g; camRun.who = k; } } }
     else if (camRun) { out.push(`YOU ${camRun.t0.toFixed(1)}-${t.toFixed(1)}s ${camRun.d.toFixed(1)}m at ${(camRun.d / (t - camRun.t0)).toFixed(2)} m/s, closest ${camRun.who} ${camRun.near.toFixed(2)}m`); camRun = null; }
     camLast = c.clone();
-    for (const [k, a] of Object.entries(actors)) { if (a.goal) going[k] ||= t; else if (going[k]) { out.push(`${k} walked ${going[k].toFixed(1)}-${t.toFixed(1)}s`); going[k] = 0; } }
+    for (const [k, a] of people) { if (a.goal) going[k] ||= t; else if (going[k]) { out.push(`${k} walked ${going[k].toFixed(1)}-${t.toFixed(1)}s`); going[k] = 0; } }
   }
   await turn();
 }
 for (const [k, h] of Object.entries(hist)) {
   const sp = h.slice(1).map((p, i) => p.distanceTo(h[i]));
-  for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near) out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm`); }
+  for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near && sp[i] - Math.min(sp[i - 1], sp[i + 1]) > .4 * sp[i] && !fades.some(([a, b]) => i / 60 > a && i / 60 < b)) { out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm (during: ${marks.filter(m => m[0] <= i / 60 + .02).slice(-2).map(m => m[1]).join(' + ')})`); if (why) for (let f = i - 3; f <= i + 3; f++) out.push(`   ${f === i ? '>' : ' '} ${(sp[f] * 1000).toFixed(1)}mm ${states[k.split(' ')[0]][f + 1].map(x => typeof x === 'number' ? x.toFixed(3) : x).join(' ')}`); } }
 }
 if (world.obstacles) out.push('BUMP ' + (Object.entries(bumps).map(([k, v]) => `${k}: ${v.toFixed(0)}cm`).join(' | ') || 'none'));
 out.push('MISS ' + (Object.entries(misses).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
-out.push('BACK ' + Object.entries(backs).filter(([k]) => /max|taste|drink|pass/.test(k)).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join(' | '));
-for (const [k, h] of Object.entries(hits)) out.push(`HIT ${k}: ${[...h.all, `${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm`].join(', ')}`);
+out.push('BACK ' + Object.entries(backs).filter(([k]) => !k.endsWith(' now') && /max|taste|drink|pass/.test(k)).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join(' | '));
+for (const [k, h] of Object.entries(hits)) out.push(`HIT ${k}: ${[...h.all, `${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`].join(', ')}`);
 document.body.innerHTML = '<pre id="log"></pre>'; document.getElementById('log').textContent = [`RESULT ${state} at ${t.toFixed(1)}s`, ...out].join('\n'); document.title = 'done';
 if (sheet) document.body.prepend(sheet);
 </script></body></html>

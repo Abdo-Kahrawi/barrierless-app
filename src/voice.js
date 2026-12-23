@@ -1,5 +1,6 @@
 // Characters speak with the browser's text-to-speech in the scene's language (voice.lang).
 // The learner answers by voice: speech recognition + a recording they can play back later.
+// The microphone is open only while it is the learner's turn to speak, and closed straight after.
 
 function loadVoices() {
   return new Promise(resolve => {
@@ -18,17 +19,13 @@ export class Voice {
     this.voices = [];
     this.recordings = [];
     this.SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    this.stream = null;
     this.mode = 'voice';
     this.lang = 'en-US';
   }
 
   async init() {
     this.voices = await loadVoices();
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    } catch { this.stream = null; }
-    if (!this.SR || !this.stream) this.mode = 'type';
+    if (!this.SR || !navigator.mediaDevices) this.mode = 'type';      // (the microphone itself waits for the first question)
     return this.mode;
   }
 
@@ -127,12 +124,15 @@ export class Voice {
     });
   }
 
-  startRecording(label) {
-    if (!this.stream || !window.MediaRecorder) return null;
+  // Records one answer from an open microphone, and closes the microphone when the recording stops.
+  startRecording(stream, label) {
+    const close = () => stream.getTracks().forEach(t => t.stop());
+    if (!window.MediaRecorder) { close(); return null; }
     const chunks = [];
-    const rec = new MediaRecorder(this.stream);
+    const rec = new MediaRecorder(stream);
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
+      close();
       if (label && chunks.length) this.recordings.push({ label, url: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })) });
     };
     rec.start();
@@ -140,8 +140,16 @@ export class Voice {
   }
 
   // Resolves with { text, alts } — what the learner said ('' if nothing).
-  listen({ ui, seconds = 7, label }) {
-    if (this.mode === 'type') return ui.typeAnswer().then(text => ({ text, alts: [] }));
+  async listen({ ui, seconds = 7, label }) {
+    const typed = () => ui.typeAnswer().then(text => ({ text, alts: [] }));
+    if (this.mode === 'type') return typed();
+    // Open the microphone now (the first time, the browser asks permission here); the time to answer starts
+    // once it is open. Only answers kept for playback need it: speech recognition opens and closes its own.
+    let stream = null;
+    if (label) {
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch { this.mode = 'type'; return typed(); }
+    }
     return new Promise(resolve => {
       const rec = new this.SR();
       rec.lang = this.lang;
@@ -149,14 +157,14 @@ export class Voice {
       rec.continuous = false;
       rec.maxAlternatives = 4;
       let finalText = '', interim = '', alts = [], settled = false;
-      const recorder = this.startRecording(label);
+      const recorder = stream && this.startRecording(stream, label);
       this.audio.duck(true);
       ui.listening(true);
 
       const cleanup = () => {
         settled = true;
         clearTimeout(timer);
-        try { rec.stop(); } catch {}
+        try { rec.abort(); } catch {}                 // lets go of the microphone at once (what was heard is already kept)
         if (recorder && recorder.state !== 'inactive') setTimeout(() => recorder.stop(), 300);
         this.audio.duck(false);
         ui.listening(false);

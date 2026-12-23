@@ -67,6 +67,8 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 | `logos/` | Logo concepts. Open `logos/index.html`. |
 | `vendor/three.module.js` | Three.js r160. No build step and no npm install. |
 
+**Standards:** every scene must meet [STANDARDS.md](STANDARDS.md). `node tools/check.mjs desayuno` plays a scene through every answer and reports what breaks them.
+
 Testing: `http://localhost:5173/?answers=yes,apple` plays the apple scene with automatic typed answers;
 `?scene=hello&answers=hello,good` and `?scene=bonjour&answers=bonjour,je suis bon` do the same for the other scenes.
 

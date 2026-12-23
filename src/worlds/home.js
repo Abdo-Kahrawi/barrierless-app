@@ -183,7 +183,7 @@ export function buildHome(scene) {
     // the level (1 full .. 0 empty): the surface sinks and narrows with the cup's taper
     const setLevel = f => { f = Math.max(0, Math.min(1, f)); g.userData.level = f; const y = h * (.1 + .72 * f); surf.position.y = y; surf.scale.setScalar((.82 + .18 * y / h) * .97 / .96); };
     solids.push({ n: name, o: g, r: rad, y0: 0, y1: h });
-    g.userData = { kind: 'cup', height: h, radius: rad, surf, level: 1, setLevel, handle: new THREE.Vector3(rad + .02, h * .5, 0) };
+    g.userData = { kind: 'cup', height: h, radius: rad, surf, level: 1, setLevel, save: () => { const f = g.userData.level; return () => setLevel(f); }, handle: new THREE.Vector3(rad + .02, h * .5, 0) };
     objects[name] = g; return g;
   };
   const glass = (name, x, zz, juice) => {
@@ -195,7 +195,7 @@ export function buildHome(scene) {
     g.position.set(x, top, zz); shadows(g); gl.castShadow = false; scene.add(g);
     const setLevel = f => { f = Math.max(0, Math.min(1, f)); g.userData.level = f; j.visible = f > .01; j.scale.y = Math.max(.01, f); };
     solids.push({ n: name, o: g, r: .036, y0: 0, y1: .12 });
-    g.userData = { kind: 'cup', height: .12, radius: .036, juice: j, cold: true, level: 1, setLevel };
+    g.userData = { kind: 'cup', height: .12, radius: .036, juice: j, cold: true, level: 1, setLevel, save: () => { const f = g.userData.level; return () => setLevel(f); } };
     objects[name] = g; return g;
   };
   // a churro: a ridged stick, a little curved, dusted with sugar
@@ -226,6 +226,10 @@ export function buildHome(scene) {
         coatMesh = new THREE.Mesh(new THREE.TubeGeometry(churroGeo.part(cut / L, coat / L), 10, .0121, 12), cocoaM); c.add(coatMesh);
         if (!cut) { const end = new THREE.Mesh(new THREE.SphereGeometry(.0121, 12, 8), cocoaM); end.scale.x = .3; end.position.copy(ud.biteAt); coatMesh.add(end); }
       }
+    };
+    ud.save = () => {                                      // how much is eaten and dipped, to put back when a part is watched again
+      const was = { cut, coat, geo: c.geometry, at: ud.biteAt.clone() };
+      return () => { cut = was.cut; coat = was.coat; c.geometry = was.geo; ud.biteAt = was.at.clone(); if (crumb && !cut) { c.remove(crumb); crumb = null; } else if (crumb) crumb.position.copy(ud.biteAt); dress(); };
     };
     ud.dip = () => { coat = cut + .06; dress(); };
     ud.bite = (len = .04) => {
@@ -297,6 +301,10 @@ export function buildHome(scene) {
     build();
     g.position.set(x, top + .028, zz); g.rotation.y = ry; shadows(g); scene.add(g);
     const ud = g.userData = { kind: 'flat', radius: .04, half: TW / 2, biteAt: new THREE.Vector3(-TW / 2, 0, 0), bites: 0 };
+    ud.save = () => {
+      const was = { poly, bites: bites.slice(), n: ud.bites, at: ud.biteAt.clone() };
+      return () => { poly = was.poly; bites.splice(0, bites.length, ...was.bites); ud.bites = was.n; ud.biteAt = was.at.clone(); build(); };
+    };
     ud.bite = () => {
       const k = ud.bites++, rr = .026;
       const c = new THREE.Vector2(ud.biteAt.x - .003, -ud.biteAt.z + (k % 2 ? .012 : -.008));
@@ -325,7 +333,7 @@ export function buildHome(scene) {
 
   // places laid at each seat (plates a little in from the table edge, in front of each person;
   // things to pick up go on each person's right-hand side). Seats: see `seats` (the far end is the son's).
-  plate(.6, 0); plate(-.3, .17); plate(-.53, 0); plate(.3, -.17);
+  plate(.6, 0); plate(-.3, .195); plate(-.53, 0); plate(.3, -.17);
   // the son, at the far end: a churro on his plate, a mug of hot chocolate and orange juice at his right
   churro('churro', -.53, top + .03, 0, -1.35);       // lying across, the end he bites to his left
   cup('chocolate', -.52, .2, '#4a2412', { mug: true });
@@ -334,12 +342,12 @@ export function buildHome(scene) {
   plate(.12, .06);
   churro('churro2', .12, top + .052, .06, .1); churro(null, .15, top + .03, .09, -.2); churro(null, .08, top + .03, .02, .5); churro(null, .17, top + .03, .02, .9);
   // the mother: toast with tomato and olive oil (salt at hand); the father: coffee; the learner: juice
-  toast('tostada', -.3, .17, Math.PI);
+  toast('tostada', -.3, .195, Math.PI);          // near enough to pick up without bending over the table
   // for the learner, if they ask: toast (Carmen hands it over), hot chocolate (Carmen), a coffee (Antonio)
   objects.platito = plate(.1, .3); objects.platito.scale.set(.75, 1, .75); objects.platito.userData = { kind: 'dish', radius: .086 };
   toast('tostada2', .1, .3, .15);
   cup('chocolate2', -.03, .21, '#4a2412', { mug: true });
-  cup('cafe2', -.05, -.26, '#2a160c');
+  cup('cafe2', -.06, -.272, '#2a160c');
   cup('cafe', .1, -.19, '#2a160c', { ry: Math.PI * .75 });
   glass('zumo2', .62, -.24, '#f39c12');
   // salt, sugar, a basket of bread, a jug of juice
@@ -369,6 +377,7 @@ export function buildHome(scene) {
 
   return {
     objects, solids,
+    table: { x0: T.x - T.w / 2, x1: T.x + T.w / 2, z0: T.z - T.d / 2, z1: T.z + T.d / 2, y: top },
     obstacles: [],
     ambience: 'home',
     seats,

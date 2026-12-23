@@ -67,6 +67,11 @@ export function makeApple() {
   shadowAll(g);
   g.userData.skin = skin;
   g.userData.bites = 0;
+  // save() remembers how much is eaten and returns a function that puts it back (watching a part again)
+  g.userData.save = () => {
+    const at = body.geometry.attributes, was = Object.entries(at).map(([k, a]) => [k, a.array.slice()]), n = g.userData.bites;
+    return () => { for (const [k, v] of was) { at[k].array.set(v); at[k].needsUpdate = true; } g.userData.bites = n; };
+  };
   g.userData.bite = dirLocal => biteApple(body, dirLocal, g.userData.bites++);
   return g;
 }
@@ -108,9 +113,14 @@ export class Actor {
     this.goal = null;    // walk target, handled by the director
     this.radius = .3;
   }
-  setYaw(y) { this.targetYaw = y; this.group.rotation.y = y; }
+  setYaw(y) { this.targetYaw = y; this.group.rotation.y = y; this.yawV = 0; }
   faceYaw(y) { this.targetYaw = y; }
-  turn(dt) { const r = this.group.rotation; r.y += angleTo(r.y, this.targetYaw) * smooth(dt, 5); }
+  // a critically damped spring: a turn starts and stops gently instead of setting off at full speed
+  turn(dt) {
+    const r = this.group.rotation, w = 7.5, v = this.yawV || 0;
+    this.yawV = (v + dt * w * w * angleTo(r.y, this.targetYaw)) / (1 + 2 * w * dt + w * w * dt * dt);
+    r.y += this.yawV * dt;
+  }
 }
 
 export class Squirrel extends Actor {

@@ -240,6 +240,7 @@ export class Rigged extends Actor {
         springV(T.lift, _v4.set(0, Math.min(.12, Math.hypot(T.off.x, T.off.z) * .6 + turned * .12), 0), dt, 14);
         to.y += T.lift.y;
       }
+      to.y += this.guard?.[side] || 0;                      // kept out of the table top (everyday.js)
       this.solveArm(side, this.group.localToWorld(to), this.ikP[side], Math.min(1, this.ikW[side]));
     }
     this.afterUpdate?.(dt, time);
@@ -251,8 +252,8 @@ export class Rigged extends Actor {
     const cur = _v1.copy(axis).applyQuaternion(_q2).normalize();
     const delta = _q3.setFromUnitVectors(cur, _v2.copy(dirWorld).normalize());
     // local' = Qp^-1 * delta * Qp * local
-    const local = bone.quaternion.clone();
-    const next = _q1.clone().invert().multiply(delta).multiply(_q1).multiply(local);
+    const local = bone.quaternion.clone().normalize();                  // (exactly unit length, or slerp skips small turns)
+    const next = _q1.clone().invert().multiply(delta).multiply(_q1).multiply(local).normalize();
     bone.quaternion.copy(local).slerp(next, w);
     bone.updateMatrixWorld(true);
   }

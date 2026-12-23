@@ -31,17 +31,19 @@
     }
   },
   "steps": [
-    {"do": "parallel", "steps": [
-      {"do": "camera", "to": [3.25, 1.65, 39.5], "look": [4.6, 1.55, 34.6], "duration": 9},
-      {"do": "walk", "who": "bernard", "to": [3.85, 0, 34.4], "speed": 1.0, "face": "serveur"},
-      {"do": "look", "who": "serveur", "target": "bernard", "seconds": 0.1}
+    {"do": "part", "people": ["bernard", "serveur"], "steps": [
+      {"do": "parallel", "steps": [
+        {"do": "camera", "to": [3.25, 1.65, 39.5], "look": [4.6, 1.55, 34.6], "duration": 9},
+        {"do": "walk", "who": "bernard", "to": [3.85, 0, 34.4], "speed": 1.0, "face": "serveur"},
+        {"do": "look", "who": "serveur", "target": "bernard", "seconds": 0.1}
+      ]},
+      {"do": "say", "who": "bernard", "text": "Bonjour !", "face": "serveur", "gesture": "wave", "label": {"target": "bernard", "word": "bonjour", "seconds": 2.6}},
+      {"do": "parallel", "steps": [
+        {"do": "handshake", "a": "bernard", "b": "serveur"},
+        {"do": "say", "delay": 0.9, "who": "serveur", "text": "Bonjour, Bernard ! Ça va ?", "face": "bernard", "label": {"target": "serveur", "word": "ça va ?", "seconds": 2.6}}
+      ]},
+      {"do": "say", "who": "bernard", "text": "Très bien, merci.", "gesture": "nod", "label": {"target": "bernard", "word": "très bien", "seconds": 2.6}}
     ]},
-    {"do": "say", "who": "bernard", "text": "Bonjour !", "face": "serveur", "gesture": "wave", "label": {"target": "bernard", "word": "bonjour", "seconds": 2.6}},
-    {"do": "parallel", "steps": [
-      {"do": "handshake", "a": "bernard", "b": "serveur"},
-      {"do": "say", "delay": 0.9, "who": "serveur", "text": "Bonjour, Bernard ! Ça va ?", "face": "bernard", "label": {"target": "serveur", "word": "ça va ?", "seconds": 2.6}}
-    ]},
-    {"do": "say", "who": "bernard", "text": "Très bien, merci.", "gesture": "nod", "label": {"target": "bernard", "word": "très bien", "seconds": 2.6}},
     {"do": "chatter", "people": ["bernard", "serveur"], "nowait": true, "delay": 0.6, "lines": [
       {"who": "serveur", "text": "Tu as vu les infos ce matin ?"},
       {"who": "bernard", "text": "Oui… Encore les élections.", "gesture": "shrug"},
@@ -54,26 +56,28 @@
       {"who": "serveur", "text": "Bon, comme d'habitude ? Un petit café ?"},
       {"who": "bernard", "text": "Oui, un café et un croissant, s'il te plaît.", "gesture": "nod"}
     ]},
-    {"do": "parallel", "steps": [
-      {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
-      {"do": "walk", "who": "hugo", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "camille"},
-      {"do": "walk", "who": "lea", "to": [3.45, 0, 21.8], "speed": 1.2, "face": "camille"},
-      {"do": "look", "who": "camille", "target": "hugo", "seconds": 0.1}
+    {"do": "part", "people": ["hugo", "camille", "lea"], "steps": [
+      {"do": "parallel", "steps": [
+        {"do": "camera", "to": [3.2, 1.65, 27.4], "look": [3.7, 1.55, 22.6], "duration": 11},
+        {"do": "walk", "who": "hugo", "to": [3.0, 0, 22.7], "speed": 1.2, "face": "camille"},
+        {"do": "walk", "who": "lea", "to": [3.45, 0, 21.8], "speed": 1.2, "face": "camille"},
+        {"do": "look", "who": "camille", "target": "hugo", "seconds": 0.1}
+      ]},
+      {"do": "say", "who": "hugo", "text": "Salut, Camille !", "face": "camille", "gesture": "wave", "label": {"target": "hugo", "word": "salut", "seconds": 2.6}},
+      {"do": "say", "who": "camille", "text": "Salut, Hugo ! Ça va ?", "face": "hugo", "gesture": "wave", "label": {"target": "camille", "word": "ça va ?", "seconds": 2.6}},
+      {"do": "bise", "a": "hugo", "b": "camille"},
+      {"do": "say", "who": "hugo", "text": "Ça va bien, merci. Et toi ?", "gesture": "nod", "label": {"target": "hugo", "word": "ça va bien", "seconds": 2.6}},
+      {"do": "say", "who": "camille", "text": "Très bien !", "gesture": "thumbsUp"},
+      {"do": "say", "who": "camille", "text": "Bonjour ! Je m'appelle Camille.", "face": "lea", "gesture": "pointSelf", "label": {"target": "camille", "word": "je m'appelle", "seconds": 2.6}},
+      {"do": "say", "who": "camille", "text": "Et toi ? Comment tu t'appelles ?", "face": "lea", "label": {"target": "camille", "word": "comment tu t'appelles ?", "seconds": 2.8}},
+      {"do": "parallel", "steps": [
+        {"do": "handshake", "a": "lea", "b": "camille"},
+        {"do": "say", "delay": 0.9, "who": "lea", "text": "Je m'appelle Léa. Enchantée !", "face": "camille", "label": {"target": "lea", "word": "enchantée", "seconds": 2.6}}
+      ]},
+      {"do": "say", "who": "camille", "text": "Enchantée, Léa !", "gesture": "nod", "label": {"target": "camille", "word": "enchantée", "seconds": 2.6}},
+      {"do": "say", "who": "hugo", "text": "Bon… à bientôt, Camille !", "gesture": "wave", "label": {"target": "hugo", "word": "à bientôt", "seconds": 2.6}},
+      {"do": "say", "who": "camille", "text": "Au revoir ! Bonne journée !", "gesture": "wave", "label": {"target": "camille", "word": "au revoir", "seconds": 2.6}}
     ]},
-    {"do": "say", "who": "hugo", "text": "Salut, Camille !", "face": "camille", "gesture": "wave", "label": {"target": "hugo", "word": "salut", "seconds": 2.6}},
-    {"do": "say", "who": "camille", "text": "Salut, Hugo ! Ça va ?", "face": "hugo", "gesture": "wave", "label": {"target": "camille", "word": "ça va ?", "seconds": 2.6}},
-    {"do": "bise", "a": "hugo", "b": "camille"},
-    {"do": "say", "who": "hugo", "text": "Ça va bien, merci. Et toi ?", "gesture": "nod", "label": {"target": "hugo", "word": "ça va bien", "seconds": 2.6}},
-    {"do": "say", "who": "camille", "text": "Très bien !", "gesture": "thumbsUp"},
-    {"do": "say", "who": "camille", "text": "Bonjour ! Je m'appelle Camille.", "face": "lea", "gesture": "pointSelf", "label": {"target": "camille", "word": "je m'appelle", "seconds": 2.6}},
-    {"do": "say", "who": "camille", "text": "Et toi ? Comment tu t'appelles ?", "face": "lea", "label": {"target": "camille", "word": "comment tu t'appelles ?", "seconds": 2.8}},
-    {"do": "parallel", "steps": [
-      {"do": "handshake", "a": "lea", "b": "camille"},
-      {"do": "say", "delay": 0.9, "who": "lea", "text": "Je m'appelle Léa. Enchantée !", "face": "camille", "label": {"target": "lea", "word": "enchantée", "seconds": 2.6}}
-    ]},
-    {"do": "say", "who": "camille", "text": "Enchantée, Léa !", "gesture": "nod", "label": {"target": "camille", "word": "enchantée", "seconds": 2.6}},
-    {"do": "say", "who": "hugo", "text": "Bon… à bientôt, Camille !", "gesture": "wave", "label": {"target": "hugo", "word": "à bientôt", "seconds": 2.6}},
-    {"do": "say", "who": "camille", "text": "Au revoir ! Bonne journée !", "gesture": "wave", "label": {"target": "camille", "word": "au revoir", "seconds": 2.6}},
     {"do": "parallel", "steps": [
       {"do": "walk", "who": "camille", "to": [3.9, 0, -40], "speed": 1.25, "nowait": true},
       {"do": "walk", "who": "hugo", "to": [3.6, 0, 62], "speed": 1.25, "nowait": true, "delay": 0.3},
@@ -85,71 +89,73 @@
         {"do": "camera", "to": [3.55, 1.65, 3.0], "look": "door", "duration": 1.6}
       ]}
     ]},
-    {"do": "knock"},
-    {"do": "wait", "seconds": 0.4},
-    {"do": "parallel", "steps": [
-      {"do": "door", "open": true, "seconds": 1.4},
-      {"do": "walk", "who": "laurent", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},
-      {"do": "camera", "look": "laurent", "duration": 2}
-    ]},
-    {"do": "converse", "who": "laurent", "opening": "Ah, bonjour ! Bienvenue !", "openingGesture": "welcome", "record": "you at the door",
-     "offline": {
-       "branches": {
-         "greet": {"match": ["bonjour", "salut", "bonsoir", "coucou", "hello", "hi"], "steps": [
-           {"do": "ask", "who": "laurent", "text": "Ça va ?", "retryText": "Ça va bien ?", "retries": 1, "record": "you saying how you are",
-            "branches": {
-              "well": {"match": ["ça va", "ca va", "bien", "très bien", "super", "oui", "génial"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Très bien ! Moi aussi, ça va bien.", "face": "you", "gesture": "nod"}
-              ]},
-              "almost": {"match": ["bon", "bonne", "good", "fine", "ok", "okay"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Ah, tu vas bien ? Super ! Moi aussi.", "face": "you", "gesture": "thumbsUp"}
-              ]},
-              "other": {"match": [], "steps": [
-                {"do": "say", "who": "laurent", "text": "Ça va bien ? Oui ? Super !", "face": "you", "gesture": "thumbsUp"}
-              ]}
-            },
-            "fallback": "other"},
-           {"do": "ask", "who": "laurent", "text": "Moi, je m'appelle Laurent. Et toi ? Comment tu t'appelles ?", "gesture": "pointSelf", "retryText": "Je m'appelle Laurent. Et toi ?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
-            "branches": {
-              "french": {"match": ["je m'appelle", "je m’appelle", "moi c'est", "moi, c'est", "je suis", "appelle"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "english": {"match": ["my name", "i'm", "i am", "name", "call me", "me llamo"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Tu t'appelles {name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "justName": {"match": ["\\p{L}+"], "steps": [
-                {"do": "say", "who": "laurent", "text": "{name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "silent": {"match": [], "steps": [
-                {"do": "say", "who": "laurent", "text": "Enchanté ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]}
-            },
-            "fallback": "silent"}
-         ]},
-         "none": {"match": [], "steps": [
-           {"do": "say", "who": "laurent", "text": "Bonjour… Bonjour !", "face": "you", "gesture": "wave"},
-           {"do": "ask", "who": "laurent", "text": "Moi, je m'appelle Laurent. Et toi ? Comment tu t'appelles ?", "gesture": "pointSelf", "retryText": "Je m'appelle Laurent. Et toi ?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
-            "branches": {
-              "french": {"match": ["je m'appelle", "je m’appelle", "moi c'est", "moi, c'est", "je suis", "appelle"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "english": {"match": ["my name", "i'm", "i am", "name", "call me", "me llamo"], "steps": [
-                {"do": "say", "who": "laurent", "text": "Tu t'appelles {name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "justName": {"match": ["\\p{L}+"], "steps": [
-                {"do": "say", "who": "laurent", "text": "{name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]},
-              "silent": {"match": [], "steps": [
-                {"do": "say", "who": "laurent", "text": "Enchanté ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
-              ]}
-            },
-            "fallback": "silent"}
-         ]}
+    {"do": "part", "people": ["laurent"], "steps": [
+      {"do": "knock"},
+      {"do": "wait", "seconds": 0.4},
+      {"do": "parallel", "steps": [
+        {"do": "door", "open": true, "seconds": 1.4},
+        {"do": "walk", "who": "laurent", "to": [5.75, 0, 3.0], "speed": 0.9, "face": "you", "delay": 0.5},
+        {"do": "camera", "look": "laurent", "duration": 2}
+      ]},
+      {"do": "converse", "who": "laurent", "opening": "Ah, bonjour ! Bienvenue !", "openingGesture": "welcome", "record": "you at the door",
+       "offline": {
+         "branches": {
+           "greet": {"match": ["bonjour", "salut", "bonsoir", "coucou", "hello", "hi"], "steps": [
+             {"do": "ask", "who": "laurent", "text": "Ça va ?", "retryText": "Ça va bien ?", "retries": 1, "record": "you saying how you are",
+              "branches": {
+                "well": {"match": ["ça va", "ca va", "bien", "très bien", "super", "oui", "génial"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Très bien ! Moi aussi, ça va bien.", "face": "you", "gesture": "nod"}
+                ]},
+                "almost": {"match": ["bon", "bonne", "good", "fine", "ok", "okay"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Ah, tu vas bien ? Super ! Moi aussi.", "face": "you", "gesture": "thumbsUp"}
+                ]},
+                "other": {"match": [], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Ça va bien ? Oui ? Super !", "face": "you", "gesture": "thumbsUp"}
+                ]}
+              },
+              "fallback": "other"},
+             {"do": "ask", "who": "laurent", "text": "Moi, je m'appelle Laurent. Et toi ? Comment tu t'appelles ?", "gesture": "pointSelf", "retryText": "Je m'appelle Laurent. Et toi ?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+              "branches": {
+                "french": {"match": ["je m'appelle", "je m’appelle", "moi c'est", "moi, c'est", "je suis", "appelle"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "english": {"match": ["my name", "i'm", "i am", "name", "call me", "me llamo"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Tu t'appelles {name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "justName": {"match": ["\\p{L}+"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "{name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "silent": {"match": [], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Enchanté ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]}
+              },
+              "fallback": "silent"}
+           ]},
+           "none": {"match": [], "steps": [
+             {"do": "say", "who": "laurent", "text": "Bonjour… Bonjour !", "face": "you", "gesture": "wave"},
+             {"do": "ask", "who": "laurent", "text": "Moi, je m'appelle Laurent. Et toi ? Comment tu t'appelles ?", "gesture": "pointSelf", "retryText": "Je m'appelle Laurent. Et toi ?", "retryGesture": "pointSelf", "retries": 1, "record": "you saying your name",
+              "branches": {
+                "french": {"match": ["je m'appelle", "je m’appelle", "moi c'est", "moi, c'est", "je suis", "appelle"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "english": {"match": ["my name", "i'm", "i am", "name", "call me", "me llamo"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Tu t'appelles {name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "justName": {"match": ["\\p{L}+"], "steps": [
+                  {"do": "say", "who": "laurent", "text": "{name} ? Enchanté, {name} ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]},
+                "silent": {"match": [], "steps": [
+                  {"do": "say", "who": "laurent", "text": "Enchanté ! Entre, entre !", "face": "you", "gesture": "welcome", "gestureSeconds": 2.4}
+                ]}
+              },
+              "fallback": "silent"}
+           ]}
+         },
+         "fallback": "none"
        },
-       "fallback": "none"
-     },
-     "then": [{"do": "gesture", "who": "laurent", "name": "beckon", "seconds": 1.6}]
-    },
+       "then": [{"do": "gesture", "who": "laurent", "name": "beckon", "seconds": 1.6}]
+      }
+    ]},
     {"do": "end", "word": "bonjour"}
   ]
 }

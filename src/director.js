@@ -23,6 +23,7 @@ export class Director {
     this.lookAt = new THREE.Vector3();
     this.lookGoal = null;
     this.camWalking = false;
+    for (const a of Object.values(actors || {})) a.table = world?.table || null;      // hands stay out of it
   }
 
   // ---------- timing ----------
@@ -54,13 +55,27 @@ export class Director {
   moveActors(dt) {
     const all = Object.values(this.actors);
     for (const a of all) {
-      if (!a.goal) { a.speed = 0; continue; }
       const p = a.group.position, g = a.goal;
+      if (!g) {                                             // nowhere to go: the last stride dies away
+        const c = a.coast;
+        a.speed = c ? (c.v = Math.max(0, c.v - 4 * dt)) : 0;
+        if (a.speed) p.addScaledVector(c.dir, a.speed * dt); else a.coast = null;
+        a.pace = a.speed;
+        continue;
+      }
       const to = new THREE.Vector3(g.target.x - p.x, 0, g.target.z - p.z);
       const dist = to.length();
-      if (g.pass && dist < .3) { a.goal = null; g.resolve(); continue; }
-      if (dist < .05 || this.time > g.deadline) { a.speed = 0; a.goal = null; g.resolve(); continue; }
-      const sp = g.pass ? g.speed : Math.min(g.speed, dist * 2.5 + .25);
+      // arriving: at a point on the way they walk straight on (this frame's step included, or the body
+      // would stop dead for a frame while the arms swing on); at the end they have already slowed down
+      if ((g.pass && dist < .3) || dist < .012 || this.time > g.deadline) {
+        a.goal = null; a.coast = a.lastDir && a.speed ? { dir: a.lastDir, v: a.speed } : null;
+        if (a.coast) p.addScaledVector(a.lastDir, a.speed * dt); else a.speed = 0;
+        g.resolve(); continue;
+      }
+      // speed builds up over the first steps and dies away over the last ones
+      const cruise = g.pass ? g.speed : Math.min(g.speed, Math.sqrt(3 * dist), dist * 6 + .03);
+      // (pace: what they are building up to; going round something slows them for a moment without resetting it)
+      const sp = a.pace = Math.min(cruise, (a.pace || 0) + Math.max(3.5, g.speed * 2) * dt);
       const v = to.normalize().multiplyScalar(sp);
       const obstacles = all.filter(o => o !== a).map(o => ({ x: o.group.position.x, z: o.group.position.z, r: o.radius }));
       obstacles.push(...(this.world.obstacles || []), { x: this.camBase.x, z: this.camBase.z, r: .35 });
@@ -84,9 +99,10 @@ export class Director {
       // whatever the steering does, nobody passes through a tree, a lamp or a table
       for (const o of this.world.obstacles || []) {
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + .24;
-        if (d < min && d > 1e-4) { p.x = o.x + dx / d * min; p.z = o.z + dz / d * min; }
+        if (d < min && d > 1e-4) { const out = Math.min(min - d, a.speed * dt + .003); p.x += dx / d * out; p.z += dz / d * out; }   // (eased out, never thrown out)
       }
       a.speed = v.length();
+      if (a.speed > 1e-3) a.lastDir = v.clone().divideScalar(a.speed);
       if (a.speed > .05) a.faceYaw(Math.atan2(v.x, v.z));
     }
   }
@@ -227,13 +243,15 @@ export class Director {
 
   // A part of the scene the learner may watch again (all but their own turn): it runs its steps, then
   // offers 🔁 "watch again" / ▶️ "carry on" in the scene's language. Watching again puts everyone
-  // (s.people), the camera and the doors back where they were when the part began.
+  // (s.people), the camera, the doors and the things (food uneaten, glasses full) back as they were when the part began.
   async do_part(s) {
     const people = (s.people || Object.keys(this.actors)).map(n => this.actors[n]).filter(Boolean);
     const snap = {
       people: people.map(a => ({ a, p: a.group.position.clone(), yaw: a.group.rotation.y, target: a.targetYaw })),
       cam: this.camBase.clone(), look: this.lookAt.clone(), lookGoal: this.lookGoal,
       doors: Object.entries(this.world.doors || {}).map(([k, d]) => [d, d.angle]),
+      things: Object.values(this.world.objects || {}).filter(o => o?.isObject3D).map(o => ({ o, parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), held: o.userData.held, yours: o.userData.yours, put: o.userData.save?.() })),
+      holding: people.map(a => a.holding),
     };
     const words = { es: ['Otra vez', 'Seguir'], fr: ['Encore', 'Continuer'], en: ['Again', 'Go on'] }[(this.voice.lang || 'en').slice(0, 2)] || ['Again', 'Go on'];
     const test = new URLSearchParams(location.search).get('replays');   // test hook: ?replays=1,0,0 (one per part)
@@ -252,10 +270,15 @@ export class Director {
       for (const { a, p, yaw, target } of snap.people) {
         if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
         a.speed = 0;
-        a.group.position.copy(p); a.group.rotation.y = yaw; a.targetYaw = target;
+        a.group.position.copy(p); a.setYaw(yaw); a.targetYaw = target; a.coast = null;
         a.look = null; a.lean = 0; a.leanSide = 0;
         if (a.release) { a.release('L'); a.release('R'); }
         this.ui.hideBubble(a, 0);
+        a.holding = snap.holding[people.indexOf(a)]; a.keeping = null; a.offerTo = null; a.chewing = false; a.eating = false; a.jawHold = null;
+      }
+      for (const { o, parent, p, q, s: size, held, yours, put } of snap.things) {
+        parent?.add(o); o.position.copy(p); o.quaternion.copy(q); o.scale.copy(size);
+        o.userData.held = held; o.userData.yours = yours; put?.();
       }
       this.camBase.copy(snap.cam); this.lookAt.copy(snap.look); this.lookGoal = snap.lookGoal;
       for (const [d, ang] of snap.doors) d.set(ang);
@@ -470,7 +493,7 @@ export class Director {
     const bites = s.bites || 2;
     for (let i = 0; i < bites; i++) {
       a.chewing = false;
-      a.look = () => a.lipsWorld().addScaledVector(fwd(), .6).addScaledVector(up, -.12);   // head level, slightly down
+      a.look = this.mealGaze(a, .12);   // head level, slightly down
       a.jawHold = 1.6;                                          // open wide
       await this.tween(.5, v => { k = v; });
       a.jawHold = .55;                                          // teeth close on the apple
@@ -492,6 +515,12 @@ export class Director {
   // drift apart; the object's own path (lift, tilt, to the lips, back down) is what we animate.
 
   // A point in front of a seated person's mouth, and "forward" for their face (level).
+  // Where someone looks while eating or drinking: straight ahead of their body, a little down. Never work this
+  // out from the face itself: the head would chase its own direction, drift round and jerk.
+  mealGaze(a, down = .1) {
+    const V = THREE.Vector3;
+    return () => a.bones.Head.getWorldPosition(new V()).add(new V(0, 0, .7).applyQuaternion(a.group.quaternion)).add(new V(0, -down, 0));
+  }
   faceFrame(a) {
     const V = THREE.Vector3;
     const lips = a.lipsWorld(), fwd = lips.clone().sub(a.mouthWorld()).setY(0).normalize();
@@ -585,26 +614,30 @@ export class Director {
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
   }
   // Ease a liquid down from its level to `to` over `seconds` (it sinks while you swallow).
-  async drain(o, to, seconds) {
-    const set = o.userData.setLevel; if (!set) return this.wait(seconds);
+  // `follow` runs every frame meanwhile: the cup stays at the lips although the head never keeps quite still.
+  async drain(o, to, seconds, follow = () => {}) {
+    const set = o.userData.setLevel; if (!set) return this.tween(seconds, follow);
     const from = o.userData.level ?? 1;
-    await this.tween(seconds, k => set(from + (to - from) * k));
+    await this.tween(seconds, k => { set(from + (to - from) * k); follow(); });
   }
   // Open the hand and draw it back off the thing (away from the palm side) before it goes anywhere else.
-  async letGo(a) {
+  // From a cup or glass it then goes up, clear of the rim, so on its way back it passes over it, not through it.
+  async letGo(a, o) {
     a.handPose.R = 'open';
-    await this.wait(.15);
+    await this.wait(.25);
     if (!a.ik.R || !a.palm?.R) return;
-    const p = a.ik.R.fn(), away = a.palm.R().clone().multiplyScalar(-1), pd = a.palm.R().clone(); let k = 0;
-    a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(away, .06 * k);
-    await this.tween(.2, v => { k = v; });
+    const p = a.ik.R.fn(), away = a.palm.R().clone().multiplyScalar(-1), pd = a.palm.R().clone(); let k = 0, rise = 0;
+    const cup = o?.userData.kind === 'cup', up = cup ? (o.userData.height || .09) + .05 : 0, back = cup && o.userData.handle ? .05 : .08;
+    a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(away, back * k).add(new THREE.Vector3(0, up * rise, 0));
+    await this.tween(.25, v => { k = v; });
+    if (up) await this.tween(.4, v => { rise = v; });
   }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
     const from = o.position.clone(), fromQ = o.quaternion.clone();
     await this.tween(seconds, k => { o.position.lerpVectors(from, home, k); o.quaternion.slerpQuaternions(fromQ, homeQ, k); });
     this.audio.clink?.();
-    await this.letGo(a);
+    await this.letGo(a, o);
     a.release('R'); a.lean = 0; a.leanSide = 0;
     a.look = null;
   }
@@ -628,7 +661,9 @@ export class Director {
     a.lean = .02; a.leanSide = 0;
     const F = () => this.faceFrame(a);
     // the cup's pose along the way: p = rim point that touches the lip, tilt = how far it is tipped
+    let at = null;                                                   // where the rim is now
     const pose = (p, tilt) => {
+      at = p.clone();
       const f = F();
       const axis = f.side.clone();                                    // tip the top toward the face
       const q = new Q().setFromAxisAngle(axis, -tilt).multiply(homeQ);
@@ -642,27 +677,28 @@ export class Director {
     const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .12).addScaledVector(f.up, -.09); };
     const lip = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .012).addScaledVector(f.up, -.012); };
     await this.tween(.7, k => pose(start.clone().lerp(ready(), k).add(new V(0, Math.sin(k * Math.PI) * .04, 0)), .1 * k));
-    a.look = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .6).addScaledVector(f.up, -.1); };
+    a.look = this.mealGaze(a);
     const sips = s.sips || 1;
     for (let i = 0; i < sips; i++) {
       const hot = s.hot && i === 0;
       a.jawHold = .35;
       await this.tween(.45, k => pose(ready().lerp(lip(), k), .1 + (hot ? .35 : .75) * k));
       if (hot) {                                                       // too hot: pull back at once
-        await this.wait(.12);
+        await this.tween(.12, () => pose(lip(), .45));
         a.jawHold = null;
         await this.tween(.25, k => pose(lip().lerp(ready(), k), .45 - .35 * k));
         await this.tween(.4, () => pose(ready(), .1));                 // (still following the head, which never keeps quite still)
         continue;
       }
       this.audio.sip?.();
-      await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .17), .7);
+      await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .17), .7, () => pose(lip(), .85));
       a.jawHold = null;
       await this.tween(.45, k => pose(lip().lerp(ready(), k), .85 - .75 * k));
       await this.tween(.35, () => pose(ready(), .1));
     }
     if (s.putBack === false) return;
-    const back = ready();
+    const back = at || ready();
+    this.leanTo(a, home);
     await this.tween(.6, k => pose(back.clone().lerp(start, k), .1 * (1 - k)));
     await this.putBack(a, o, home, homeQ, .2);
   }
@@ -714,8 +750,8 @@ export class Director {
       a.lean = .02; a.leanSide = 0;
       await path(.6, () => up, ready, () => dd0, outDir);
     }
-    a.lean = .02; a.leanSide = 0;
-    a.look = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .6).addScaledVector(f.up, -.12); };
+    a.lean = .02; a.leanSide = 0; a.eating = true;
+    a.look = this.mealGaze(a, .12);
     for (let i = 0; i < (s.bites || 1); i++) {
       a.chewing = false;
       a.jawHold = 1.4;
@@ -732,7 +768,7 @@ export class Director {
     if (s.keep) {                                                      // keep it in hand, lowered
       const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .22).addScaledVector(f.up, -.22); };
       await path(.6, ready, low, outDir, flat ? () => F().fwd.clone().addScaledVector(F().up, -.3) : () => F().side.clone().multiplyScalar(-.7).addScaledVector(F().fwd, .5).addScaledVector(F().up, -.2));
-      a.keeping = { o, home, homeQ };                                  // put back when the hand is needed (do_drink)
+      a.eating = false; a.keeping = { o, home, homeQ };                                  // put back when the hand is needed (do_drink)
       a.look = null;
       setTimeout(() => { a.chewing = false; }, 1800);
       return;
@@ -746,6 +782,8 @@ export class Director {
       await path(.5, show, ready, showDir, outDir);
     }
     const pr = ready(), dr = outDir();
+    a.eating = false;
+    this.leanTo(a, home);
     const homeP = home.clone(), mid = () => homeP.clone().add(new V(0, .08, 0));
     // back onto the plate, flat
     await this.tween(.7, k => {
@@ -785,7 +823,7 @@ export class Director {
       });
       this.audio.clink?.();
       await this.wait(.2);
-      await this.letGo(a);
+      await this.letGo(a, o);
       a.release('R'); a.lean = 0; a.leanSide = 0; a.look = () => this.pos('you');
       o.userData.held = false; o.userData.yours = true;
       setTimeout(() => { if (a.look) a.look = null; }, 1200);
@@ -997,6 +1035,7 @@ export class Director {
   // A short step straight to a spot (no steering), still facing `faceTarget`: used to close in for a greeting.
   // Moving away from where they face, they step backwards.
   async stepTo(a, target, faceTarget, seconds = .9) {
+    a.coast = null;
     const from = a.group.position.clone();
     const dist = from.distanceTo(target);
     if (dist < .03) return;
@@ -1325,6 +1364,9 @@ export class Director {
         }
       }
     }
+    // "\p{L}+" stands for "any words at all" (just a name): tried last, and a plain greeting or yes/no isn't one
+    const any = Object.values(branches).find(b => b.match.includes('\\p{L}+')), said = fold(heard.text || '');
+    if (any && /\p{L}/u.test(said) && !/^(hola|hello|hi|hey|bonjour|salut|si|yes|no|oui|non|bien|gracias|merci|thanks|eh|um|uh)$/.test(said)) return { branch: any, fixed: heard.text };
     return null;
   }
 

@@ -1,0 +1,13 @@
+{
+  "wordsPerLine": 12,
+  "linesBeforeFirstQuestion": 2,
+  "twitchMm": 12,
+  "handInsideCm": 2.0,
+  "handGrazeCm": 1.0,
+  "handGrazeSeconds": 0.3,
+  "bumpCm": 5,
+  "missCm": 2.0,
+  "backDeg": 20,
+  "runTimeoutSeconds": 120,
+  "avoid": { "es": [{ "phrase": "qué tal", "use": "¿Cómo estás?" }] }
+}
