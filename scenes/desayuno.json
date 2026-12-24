@@ -94,7 +94,7 @@
           {"do": "say", "who": "diego", "text": "¡Churros con chocolate! 😋", "face": "you", "gesture": "thumbsUp"},
           {"do": "pass", "who": "antonio", "object": "churro2"},
           {"do": "say", "who": "antonio", "text": "¡Toma! Un churro para ti.", "face": "you", "label": {"target": "churro2", "word": "un churro 👇", "seconds": 3}},
-          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.34, 0.2]},
+          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.34, 0.22]},
           {"do": "say", "who": "carmen", "text": "Y el chocolate 🍫. ¡Moja el churro!", "face": "you", "gesture": "nod", "label": {"target": "chocolate2", "word": "el chocolate 🍫", "seconds": 3.5}},
           {"do": "youTaste", "object": "churro2", "dip": "chocolate2", "bites": 2}
         ]},

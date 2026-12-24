@@ -606,6 +606,7 @@ export class Everyday extends Rigged {
             const sq = F.clone().addScaledVector(X, -F.dot(X));
             if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); const mb = this.bendMax ||= { L: 1, R: 1 }; spring(mb, side, this.gripBend?.[side] ?? 1, dt, 9); F.lerp(sq, this.axisW[side] * Math.min(1, mb[side] / Math.max(an, 1e-3))).normalize(); }
           }
+          if (this.flick?.[side]) F.applyAxisAngle(new THREE.Vector3().crossVectors(F, Pp).normalize(), this.flick[side] * w);      // the wrist bends toward the palm (-: back), as when knocking
           const Py = Pp.clone().addScaledVector(F, -Pp.dot(F)).normalize();
           const Z = new THREE.Vector3().crossVectors(F, Py);
           _m.makeBasis(F, Py, Z);
@@ -642,7 +643,7 @@ export class Everyday extends Rigged {
         for (const { bone, f, j, q } of this.fingers[side]) {
           _qb.setFromAxisAngle(ZAX, cur.c[f][j]);
           _qc.copy(q).multiply(_qb);
-          if (f === 0 && j === 0 && cur.s) _qc.multiply(_qa.setFromAxisAngle(YAX, cur.s));
+          if (f === 0 && j === 0 && cur.s) _qc.multiply(_qa.setFromAxisAngle(YAX, side === 'L' ? -cur.s : cur.s));
           bone.quaternion.slerp(_qc, this.fingerW[side]);
         }
         hand.updateMatrixWorld(true);
@@ -821,6 +822,7 @@ const HAND_POSES = {
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
   point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
   fist: { c: [[.6, .6, .4], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
+  knock: { c: [[.45, .55, .4], [.75, 1.75, .9], [.8, 1.75, .9], [.95, 1.7, .9], [1.1, 1.6, .9]], s: .1 },     // a loose fist, the middle joints of the first two fingers leading
   thumbsUp: { c: [[-.2, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]], s: -.3 },
 };
 

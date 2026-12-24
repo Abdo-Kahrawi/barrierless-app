@@ -551,10 +551,11 @@ function house(scene, spec = HOUSE) {
     mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return mesh;
   };
   const dz0 = doorZ - doorW / 2, dz1 = doorZ + doorW / 2;
-  // facade around the doorway
-  box(front, front + depth, 0, H, z0, dz0 - .2, brick(dz0 - .2 - z0, H));
-  box(front, front + depth, 0, H, dz1 + .2, z1, brick(z1 - dz1 - .2, H));
-  box(front, front + depth, doorH + .35, H, dz0 - .2, dz1 + .2, brick(1.5, H - doorH));
+  // facade around the doorway: it meets the door frame (.12 wide), so nothing inside shows past a closed door
+  const fr = .12;
+  box(front, front + depth, 0, H, z0, dz0 - fr, brick(dz0 - fr - z0, H));
+  box(front, front + depth, 0, H, dz1 + fr, z1, brick(z1 - dz1 - fr, H));
+  box(front, front + depth, doorH + .35, H, dz0 - fr, dz1 + fr, brick(1.5, H - doorH));
   // the rest of the house, leaving a hallway (doorZ ± 1.4, x up to 9) behind the door
   const ha = doorZ - 1.4, hb = doorZ + 1.4;
   const back = std(SPAIN ? (spec.tint ? '#e2c69c' : '#d3a462') : PARIS ? '#d9ceb6' : '#8a4a38');
@@ -575,14 +576,16 @@ function house(scene, spec = HOUSE) {
   const warm = new THREE.PointLight('#ffcf8a', 6, 7, 1.6); warm.position.set(7.2, 2.6, doorZ); scene.add(warm);
   const shade = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std('#f2e2bf', { emissive: '#ffd58a', emissiveIntensity: .8, side: THREE.DoubleSide }));
   shade.position.set(7.2, 2.75, doorZ); shade.rotation.x = Math.PI; scene.add(shade);
+  // the hall lamp is behind whoever opens: this soft light on their face comes up with the opening door
+  const greet = new THREE.PointLight('#ffeedb', 0, 3.2, 1.6); greet.position.set(front - .45, 1.95, doorZ); scene.add(greet);
 
   // door frame, door (pivots on its hinge), handle, transom window
   const trim = std('#f1ece2', { roughness: .6 });
   box(front - .05, front + depth, 0, doorH + .12, dz0 - .12, dz0, trim);
   box(front - .05, front + depth, 0, doorH + .12, dz1, dz1 + .12, trim);
   box(front - .05, front + depth, doorH, doorH + .12, dz0 - .12, dz1 + .12, trim);
-  const transom = new THREE.Mesh(new THREE.BoxGeometry(.04, .22, doorW), new THREE.MeshPhysicalMaterial({ color: '#ffe3a8', emissive: '#ffcf8a', emissiveIntensity: .6, roughness: .1 }));
-  transom.position.set(front + .2, doorH + .24, doorZ); scene.add(transom);
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(.04, .23, doorW + 2 * fr), new THREE.MeshPhysicalMaterial({ color: '#ffe3a8', emissive: '#ffcf8a', emissiveIntensity: .6, roughness: .1 }));
+  transom.position.set(front + .2, doorH + .235, doorZ); scene.add(transom);
   const hinge = new THREE.Group(); hinge.position.set(front + depth - .05, 0, dz0); scene.add(hinge);
   const doorM = std(spec.tint ? (SPAIN ? '#2f5a3a' : PARIS ? '#6b1e2a' : '#2a3550') : SPAIN ? '#5a3a1e' : PARIS ? '#1e3a5f' : '#1f4d3a', { roughness: .45 });
   const door = new THREE.Mesh(new THREE.BoxGeometry(.06, doorH, doorW), doorM);
@@ -631,7 +634,7 @@ function house(scene, spec = HOUSE) {
 
   return {
     angle: 0,
-    set(a) { this.angle = a; hinge.rotation.y = a; },
+    set(a) { this.angle = a; hinge.rotation.y = a; greet.intensity = 2.2 * Math.min(1, Math.abs(a) / 1.2); },
   };
 }
 
@@ -802,8 +805,8 @@ export function buildStreet(scene, { style } = {}) {
     obstacles,
     ambience: 'street',
     targets: {
-      door: () => new THREE.Vector3(HOUSE.front, 1.6, HOUSE.doorZ),
-      door11: () => new THREE.Vector3(HOUSE11.front, 1.6, HOUSE11.doorZ),
+      door: () => new THREE.Vector3(HOUSE.front + .255, 1.6, HOUSE.doorZ),
+      door11: () => new THREE.Vector3(HOUSE11.front + .255, 1.6, HOUSE11.doorZ),
       shop: () => new THREE.Vector3(5, 1.5, shopDoor.z),
       house: () => new THREE.Vector3(HOUSE.front, 4, HOUSE.doorZ),
     },

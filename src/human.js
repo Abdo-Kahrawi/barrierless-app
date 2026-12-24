@@ -226,7 +226,7 @@ export class Rigged extends Actor {
         T.vel ||= new THREE.Vector3();
         const pred = _v5.copy(T.raw).addScaledVector(T.vel, dt);
         const miss = _v6.copy(L).sub(pred);
-        if (miss.length() > .005 + 8 * dt * dt) { T.off.sub(miss); T.vel.multiplyScalar(.5); }   // a jump, not motion
+        if (!this.ik[side]?.direct && miss.length() > .005 + 8 * dt * dt) { T.off.sub(miss); T.vel.multiplyScalar(.5); }   // a jump, not motion
         else if (dt > 0) T.vel.copy(L).sub(T.raw).divideScalar(dt);
         T.raw.copy(L);
         springV(this.ikP[side], pole || _v4.set(sx * .4, -1, -.3), dt, 8);

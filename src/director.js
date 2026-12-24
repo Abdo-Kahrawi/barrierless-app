@@ -586,6 +586,7 @@ export class Director {
   // `at` (optional): where the hand goes, when that isn't simply the grip point.
   async takeHold(a, o, grip, palm, shape = 'grip', at = () => o.localToWorld(grip.clone()), { axis = null, pole = [-.6, -1, -.1], bend = null, before = 'open' } = {}) {
     const V = THREE.Vector3;
+    o.userData.loose = false;
     a.look = () => o.getWorldPosition(new V());
     this.leanTo(a, o.getWorldPosition(new V()));
     // a cup: the open hand comes up beside it first, then closes in, so the fingers never pass through it
@@ -682,8 +683,11 @@ export class Director {
   // Open the hand and take it back to where it rests, in one unhurried curve: off the thing first (away from the
   // palm side), then in toward the body, the palm turning down and the back straightening on the way. No stops.
   async letGo(a, o) {
-    a.handPose.R = 'loose';
-    await this.wait(.2);
+    // round a cup: open wide (or slip the finger out of its handle), then straight back off it, before turning for home
+    const round = o.userData.kind === 'cup' && { glass: 'open', hook: 'hookOpen' }[a.handPose.R];
+    a.handPose.R = round || 'loose';
+    await this.wait(round ? .3 : .2);
+    o.userData.loose = true;                                           // from here on nothing of the hand may pass through it (tools/play.html checks)
     if (!a.ik.R || !a.palm?.R) return;
     const V = THREE.Vector3, p = a.ik.R.fn().clone(), pd = a.palm.R().clone(), away = pd.clone().negate();
     const rest = a.seated && a.restHands?.R;
@@ -697,9 +701,14 @@ export class Director {
     const down = new V(0, -1, 0), c = new V(), t = new V();
     let k = 0;
     a.ik.R.fn = () => { const u = 1 - k; return c.copy(p).multiplyScalar(u * u * u).addScaledVector(p1, 3 * u * u * k).addScaledVector(p2, 3 * u * k * k).addScaledVector(rest(), k * k * k).clone(); };
-    a.palm.R = () => t.copy(pd).lerp(down, Math.min(1, Math.max(0, (k - .15) / .6))).normalize().clone();
+    a.palm.R = () => t.copy(pd).lerp(down, Math.min(1, Math.max(0, (k - (round ? .4 : .15)) / .5))).normalize().clone();
+    if (round) {                                                       // home the way a person does it: sideways off the cup, then round it on their own side, fingers clear of it
+      const cup = o.getWorldPosition(new V()).setY(p.y), own = a.shoulderWorld('R').sub(cup).setY(0).normalize();
+      const off = p.clone().addScaledVector(flatAway.clone().normalize(), .085), by = cup.addScaledVector(own, .2).lerp(off, .25).add(new V(0, .04, 0));
+      a.ik.R.fn = () => { const e = rest(); return new THREE.CatmullRomCurve3([p, off, by, e.clone().add(new V(0, .035, 0)).lerp(by, .2), e], false, 'centripetal').getPointAt(k); };
+    }
     const lean = a.lean || 0, side = a.leanSide || 0;
-    await this.tween(Math.min(1.25, .75 + p.distanceTo(end) * .9), v => { k = v; a.lean = lean * (1 - v); a.leanSide = side * (1 - v); if (v > .5) a.handPose.R = 'relaxed'; });
+    await this.tween(round ? 1.35 : Math.min(1.25, .75 + p.distanceTo(end) * .9), v => { k = v; a.lean = lean * (1 - v); a.leanSide = side * (1 - v); if (v > (round ? .7 : .5)) a.handPose.R = 'relaxed'; });
   }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
@@ -1290,9 +1299,9 @@ export class Director {
     this.showArm(dir);
   }
   // The learner's own arm, hanging at their side below the eyes, facing `dir`; hideArm: gone once it is down again.
-  showArm(dir) {
+  showArm(dir, behind = .1) {
     const me = this.me;
-    me.group.position.copy(this.camBase).setY(0).addScaledVector(dir, -.1); me.setYaw(Math.atan2(dir.x, dir.z));
+    me.group.position.copy(this.camBase).setY(0).addScaledVector(dir, -behind); me.setYaw(Math.atan2(dir.x, dir.z));
     if (!me.group.parent) this.scene.add(me.group);
     for (let i = 0; i < 30; i++) me.update(1 / 30, this.time);               // hanging there before it is seen
     me.group.visible = true;
@@ -1462,27 +1471,38 @@ export class Director {
     const door = this.pos(s.door || 'door');                         // the outer face of the door, at chest height
     const from = this.camBase.clone(), look0 = this.lookGoal;
     if (you) {                                                         // up to the door, eyes on where you knock
-      const dir = door.clone().sub(from).setY(0).normalize(), to = door.clone().addScaledVector(dir, -.72).setY(from.y);
+      const dir = door.clone().sub(from).setY(0).normalize(), to = door.clone().addScaledVector(dir, -.5).setY(from.y);
       this.lookGoal = [door.x, from.y - .2, door.z];
       this.camWalking = true;
       await this.tween(Math.max(.6, from.distanceTo(to) / 1.1), k => this.camBase.lerpVectors(from, to, k));
       this.camWalking = false;
-      this.showArm(dir);
+      this.showArm(dir, .02);
     }
     const g = a.group.position, toward = door.clone().sub(g).setY(0).normalize();
     const side = new V(0, 1, 0).cross(toward).normalize();             // to the person's left
-    const hit = new V(door.x, 0, door.z).addScaledVector(toward, -.03).addScaledVector(side, -.12).setY(you ? from.y - .24 : a.H * .82);
-    let back = .1;                                                     // how far the knuckles are off the door
+    const hit = new V(door.x, 0, door.z).addScaledVector(side, -.12).setY(you ? from.y - .22 : a.H * .84);
+    // A loose fist, struck from the wrist: the middle joints of the fingers meet the door, not the back of the hand.
+    // `off` is how far those joints stand in front of the point the arm is aimed at, measured on the hand itself.
+    const joints = a.fingers.R.filter(b => b.j === 1 && (b.f === 1 || b.f === 2)).map(b => b.bone), SKIN = .009, BENT = .25, COCKED = -.45;
+    let back = .06, off = .05, last = hit;
+    const ahead = p => p.clone().sub(hit).dot(toward), front = () => Math.max(...joints.map(b => ahead(b.getWorldPosition(new V())))) + SKIN;
+    const aim = () => last = hit.clone().addScaledVector(toward, -back - off);
     a.look = () => hit.clone();
-    a.handPose.R = 'fist';
-    if (a.palm) a.palm.R = () => toward.clone().multiplyScalar(-1).add(new V(0, -.2, 0));   // knuckles toward the door
-    a.setIK('R', () => hit.clone().addScaledVector(toward, -back), [-.5, -1, -.3]);
-    await this.wait(.55);
-    for (let i = 0; i < 3; i++) {
-      await this.tween(.11, k => { back = .1 - .1 * k; });
+    a.handPose.R = 'knock';
+    (a.flick ||= {}).R = BENT;
+    if (a.palm) a.palm.R = () => toward.clone().addScaledVector(side, .35).add(new V(0, -.3, 0));
+    a.setIK('R', aim, [-.3, -1, -.15]);
+    await this.tween(.95, () => { if (a.ikW.R > .97) off += (Math.min(.15, Math.max(-.02, front() - ahead(last))) - off) * .2; });      // (between frames, when the arm is where it was drawn)
+    if (a.ik.R) a.ik.R.direct = true;                                  // quick blows, followed exactly
+    const swing = (sec, b1, f1) => { const b0 = back, f0 = a.flick.R; return this.tween(sec, k => { back = b0 + (b1 - b0) * k; a.flick.R = f0 + (f1 - f0) * k; }); };
+    for (let i = 0; i < 3; i++) {                                      // three, light and even: two or three is polite, more is not
+      await swing(.17, .05, COCKED);
+      await swing(.14, 0, BENT);
       this.audio.knock?.();
-      await this.tween(.15, k => { back = .1 * k; });
+      this.knocks?.push([a.name || s.who, front() * 100]);              // (tools/play.html: did they touch the door?)
+      await this.wait(.03);
     }
+    await swing(.16, .08, 0);
     await this.wait(.25);
     a.release('R'); a.look = null;
     await this.wait(.4);

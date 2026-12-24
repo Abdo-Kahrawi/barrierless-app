@@ -29,6 +29,7 @@ const minds = JSON.parse(new URLSearchParams(location.search).get('minds') || '[
 d.think = async () => null;                            // scripted lines, never the live model
 d.thinkGroup = async b => { const r = minds.shift() || null; if (r) out.push(`MIND ${b.ask.who} "${b.heard.text}" notes ${JSON.stringify(b.notes)} -> ${r.choice} ${r.say || ''}`); await d.wait(r ? 1.5 : 0); return r; };
 if (def.you) d.me = await Everyday.arm(def.you);
+d.knocks = [];
 d.startExtras?.(def.actors);
 d.placeCamera(def.camera);
 const step = d.step.bind(d); const marks = [], busy = {}, fades = [];      // what was going on when; what each person is handling; when the view was black
@@ -83,9 +84,9 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
     const e = a.bones[`lowerarm_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
     J.push(h); const F = [h.clone().lerp(e, .3), h.clone().lerp(e, .6)]; J.push(...F);
     for (const p of J) {
-      if (Math.abs(p.x) < .8 && Math.abs(p.z) < .45 && p.y < .76 + .003 && p.y > .6) hit(`${k} ${S} table${F.includes(p) ? ' (forearm)' : ''}`, (.763 - p.y) * 100);
+      if (p.x > world.table.x0 && p.x < world.table.x1 && p.z > world.table.z0 && p.z < world.table.z1 && p.y < .76 + .003 && p.y > .6) hit(`${k} ${S} table${F.includes(p) ? ' (forearm)' : ''}`, (.763 - p.y) * 100);
       for (const s of world.solids) {
-        if (busy[k]?.includes(s.o)) continue;      // fingers round the thing they are using
+        if (busy[k]?.includes(s.o) && !s.o.userData.loose) continue;      // fingers round the thing they are using, until they let go of it
         const c = s.o.getWorldPosition(new THREE.Vector3()), dy = Math.min(p.y - c.y - s.y0, c.y + s.y1 - p.y), dr = s.r * s.o.scale.x - Math.hypot(p.x - c.x, p.z - c.z);
         if (dy > 0 && dr > 0) hit(`${k} ${S} ${s.n}${F.includes(p) ? ' (forearm)' : ''}`, Math.min(dy, dr) * 100);
       }
@@ -109,7 +110,7 @@ for (const [k, h] of Object.entries(hist)) {
   for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near && sp[i] - Math.min(sp[i - 1], sp[i + 1]) > .4 * sp[i] && !fades.some(([a, b]) => i / 60 > a && i / 60 < b)) { out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm (during: ${marks.filter(m => m[0] <= i / 60 + .02).slice(-2).map(m => m[1]).join(' + ')})`); if (why) for (let f = i - 3; f <= i + 3; f++) out.push(`   ${f === i ? '>' : ' '} ${(sp[f] * 1000).toFixed(1)}mm ${states[k.split(' ')[0]][f + 1].map(x => typeof x === 'number' ? x.toFixed(3) : x).join(' ')}`); } }
 }
 if (world.obstacles) out.push('BUMP ' + (Object.entries(bumps).map(([k, v]) => `${k}: ${v.toFixed(0)}cm`).join(' | ') || 'none'));
-out.push('THRU ' + (Object.entries(thru).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s ${v[2]}`).join(' | ') || 'none')); out.push('PALMS ' + (Object.entries(shake).map(([k, v]) => `${k.split(' ')[0]}: centres ${v[0].toFixed(1)}cm, skin ${v[1].toFixed(1)}cm@${v[2].toFixed(1)}s`).join(' | ') || 'none'));
+out.push('KNOCKS ' + (d.knocks.map(([k, cm]) => `${k}: ${cm.toFixed(1)}cm`).join(' | ') || 'none')); out.push('THRU ' + (Object.entries(thru).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s ${v[2]}`).join(' | ') || 'none')); out.push('PALMS ' + (Object.entries(shake).map(([k, v]) => `${k.split(' ')[0]}: centres ${v[0].toFixed(1)}cm, skin ${v[1].toFixed(1)}cm@${v[2].toFixed(1)}s`).join(' | ') || 'none'));
 out.push('MISS ' + (Object.entries(misses).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
 for (const [k, [cm, at, step]] of Object.entries(sunk)) out.push(`SUNK ${k}: ${cm.toFixed(1)}cm at ${at.toFixed(1)}s <${step}>`);
 out.push('BACK ' + Object.entries(backs).filter(([k]) => !k.endsWith(' now') && /max|taste|drink|pass/.test(k)).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join(' | '));

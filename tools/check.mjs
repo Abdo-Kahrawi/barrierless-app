@@ -132,6 +132,7 @@ function judge(log) {
     if (l.startsWith('BUMP ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: (\d+)cm/)?.[1] || 0); if (m.includes(' wall ')) fail.push(`walks through a wall: ${m.split(':')[0]}`); else if (cm > LIMITS.bumpCm) fail.push(`walks through an obstacle: ${m}`); }
     if (l.startsWith('SUNK ')) fail.push(`sinks into the table: ${l.slice(5)}`);
     if (l.startsWith('THRU ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.hugInsideCm) fail.push(`an arm goes through the person being hugged: ${m}`); }
+    if (l.startsWith('KNOCKS ')) for (const m of l.slice(7).split(' | ')) { const cm = +(m.match(/(-?[\d.]+)cm/)?.[1] || 0); if (Math.abs(cm) > LIMITS.knockGapCm) fail.push(`a knock that misses the door (- short of it, + through it): ${m}`); }
     if (l.startsWith('PALMS ')) for (const m of l.slice(6).split(' | ')) { const cm = +(m.match(/skin (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.palmGapCm) fail.push(`palms do not meet in a handshake: ${m}`); }
     if (l.startsWith('MISS ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: ([\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.missCm) fail.push(`hand does not reach what it holds: ${m}`); }
     if (l.startsWith('BACK ')) for (const m of l.slice(5).split(' | ')) { const x = m.match(/^(\S+) max: (-?\d+)$/); if (x && +x[2] > LIMITS.backDeg) fail.push(`${x[1]} slumps over the table: ${x[2]}° (at most ${LIMITS.backDeg}°)`); }
@@ -201,7 +202,7 @@ if (!flag('--script') && queue.length) {
           const key = x.replace(/[\d.]+-?[\d.]*(s|mm| ?cm)/g, '').trim(), old = (seen[run.name + kind] ||= new Map()).get(key);
           if (old) old.runs.add(run.label); else seen[run.name + kind].set(key, { x, runs: new Set([run.label]), label: run.label });
         }
-        if (flag('--verbose')) console.log(`--- ${run.name}, ${run.label}: ${run.answers}\n${r.log.split('\n').filter(l => /^(RESULT|POP|HIT|MISS|SUNK|BUMP|BACK|THRU|PALMS)/.test(l)).join('\n')}`);
+        if (flag('--verbose')) console.log(`--- ${run.name}, ${run.label}: ${run.answers}\n${r.log.split('\n').filter(l => /^(RESULT|POP|HIT|MISS|SUNK|BUMP|BACK|THRU|PALMS|KNOCKS)/.test(l)).join('\n')}`);
       }
     }));
   } finally { srv.close(); srv.closeAllConnections?.(); await chrome.close(); }

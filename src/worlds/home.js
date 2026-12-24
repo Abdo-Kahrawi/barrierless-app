@@ -344,10 +344,10 @@ export function buildHome(scene) {
   // the mother: toast with tomato and olive oil (salt at hand); the father: coffee; the learner: juice
   toast('tostada', 0, .195, Math.PI / 2);      // the end she bites toward her; near enough to pick up without bending over the table
   // for the learner, if they ask: toast (Carmen hands it over), hot chocolate (Carmen), a coffee (Antonio)
-  objects.platito = plate(.31, .33); objects.platito.scale.set(.75, 1, .75); objects.platito.userData = { kind: 'dish', radius: .086 };
-  toast('tostada2', .31, .33, .15);
+  objects.platito = plate(.31, .35); objects.platito.scale.set(.75, 1, .75); objects.platito.userData = { kind: 'dish', radius: .086 };
+  toast('tostada2', .31, .35, .15);
   cup('chocolate2', .17, .172, '#4a2412', { mug: true });
-  cup('cafe2', -.36, -.272, '#2a160c');
+  cup('cafe2', -.39, -.3, '#2a160c');
   cup('cafe', -.225, -.2, '#2a160c', { ry: Math.PI * .75 });
   glass('zumo2', .32, -.24, '#f39c12');
   // salt and sugar; on the worktop, a basket of bread and a jug of juice
