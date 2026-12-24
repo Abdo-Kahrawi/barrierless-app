@@ -6,14 +6,14 @@
   "level": "complete beginner who has never studied Spanish and has only just heard a few greetings on the street",
   "camera": {"at": [3.3, 1.65, 50], "look": [4.4, 1.6, 36]},
   "actors": {
-    "javier": {"avatar": "Male_Adult_14", "type": "human", "build": "m", "at": [4.35, 0, 34.7], "yaw": 180, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Rocko", "Reed"], "pitch": 0.9, "rate": 0.9}},
-    "manuel": {"avatar": "Male_Adult_03", "type": "human", "build": "m", "at": [2.9, 0, 24], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#b8b2a8", "beard": true, "top": "#6b5a3a", "pants": "#4a4a50", "shoes": "#2a1f18", "voice": {"names": ["Grandpa", "Reed"], "pitch": 0.85, "rate": 0.85}},
-    "lucia": {"avatar": "Female_Adult_08", "type": "human", "build": "f", "at": [4.3, 0, 22.6], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#2a1a12", "top": "#2f7a6b", "pants": "#2b2f3a", "shoes": "#d9d4c8", "voice": {"names": ["Flo", "Shelley"], "pitch": 1.1, "rate": 0.85}},
-    "pablo": {"avatar": "Male_Adult_08", "type": "human", "build": "m", "at": [3.0, 0, 11.4], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#3b2a1e", "top": "#c8702a", "pants": "#2f3b55", "shoes": "#5a3a22", "voice": {"names": ["Eddy", "Reed"], "pitch": 1.0, "rate": 0.85}},
-    "marta": {"avatar": "Female_Adult_04", "type": "human", "build": "f", "at": [3.6, 0, 10.4], "yaw": 0, "skin": "dark", "hairStyle": "Hair_Buns", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#3a2f4a", "shoes": "#1d1d1d", "sleeves": "short", "voice": {"names": ["Sandy", "Shelley"], "pitch": 1.15, "rate": 0.85}},
-    "fabio": {"avatar": "Male_Adult_06", "type": "human", "build": "m", "at": [2.9, 0, 18.6], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#2a1a12", "top": "#3a5f8a", "pants": "#2b2f3a", "shoes": "#3b2618", "voice": {"names": ["Jorge", "Juan", "Reed"], "pitch": 1.0, "rate": 0.85}},
-    "rosa": {"avatar": "Female_Adult_13", "type": "human", "build": "f", "at": [7.6, 0, 11.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#6a4a2a", "top": "#3f7a5a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Paulina", "Mónica", "Monica", "Flo"], "pitch": 1.08, "rate": 0.85}},
-    "carmen": {"avatar": "Female_Adult_05", "type": "human", "build": "f", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#4a2a1a", "top": "#7a2e3a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.85}},
+    "javier": {"avatar": "Male_Adult_14", "eleven": "7QQzpAyzlKTVrRzQJmTE", "type": "human", "build": "m", "at": [4.35, 0, 34.7], "yaw": 180, "skin": "dark", "hairStyle": "Hair_Buzzed", "hairColor": "#141010", "top": "#f2f0ea", "pants": "#161616", "shoes": "#111111", "voice": {"names": ["Rocko", "Reed"], "pitch": 0.9, "rate": 0.9}},
+    "manuel": {"avatar": "Male_Adult_03", "eleven": "BsKnJiNFINLoFHTDzR0f", "type": "human", "build": "m", "at": [2.9, 0, 24], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#b8b2a8", "beard": true, "top": "#6b5a3a", "pants": "#4a4a50", "shoes": "#2a1f18", "voice": {"names": ["Grandpa", "Reed"], "pitch": 0.85, "rate": 0.85}},
+    "lucia": {"avatar": "Female_Adult_08", "eleven": "gD1IexrzCvsXPHUuT0s3", "type": "human", "build": "f", "at": [4.3, 0, 22.6], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#2a1a12", "top": "#2f7a6b", "pants": "#2b2f3a", "shoes": "#d9d4c8", "voice": {"names": ["Flo", "Shelley"], "pitch": 1.1, "rate": 0.85}},
+    "pablo": {"avatar": "Male_Adult_08", "eleven": "HIYif4jehvc9P9A8DYbX", "type": "human", "build": "m", "at": [3.0, 0, 11.4], "yaw": 0, "skin": "light", "hairStyle": "Hair_Buzzed", "hairColor": "#3b2a1e", "top": "#c8702a", "pants": "#2f3b55", "shoes": "#5a3a22", "voice": {"names": ["Eddy", "Reed"], "pitch": 1.0, "rate": 0.85}},
+    "marta": {"avatar": "Female_Adult_04", "eleven": "yiWEefwu5z3DQCM79clN", "type": "human", "build": "f", "at": [3.6, 0, 10.4], "yaw": 0, "skin": "dark", "hairStyle": "Hair_Buns", "hairColor": "#1a1210", "top": "#e0b84a", "pants": "#3a2f4a", "shoes": "#1d1d1d", "sleeves": "short", "voice": {"names": ["Sandy", "Shelley"], "pitch": 1.15, "rate": 0.85}},
+    "fabio": {"avatar": "Male_Adult_06", "eleven": "jtfxplhZxnBzQICVwoQn", "type": "human", "build": "m", "at": [2.9, 0, 18.6], "yaw": 0, "skin": "light", "hairStyle": "Hair_SimpleParted", "hairColor": "#2a1a12", "top": "#3a5f8a", "pants": "#2b2f3a", "shoes": "#3b2618", "voice": {"names": ["Jorge", "Juan", "Reed"], "pitch": 1.0, "rate": 0.85}},
+    "rosa": {"avatar": "Female_Adult_13", "eleven": "UOIqAnmS11Reiei1Ytkc", "type": "human", "build": "f", "at": [7.6, 0, 11.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#6a4a2a", "top": "#3f7a5a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Paulina", "Mónica", "Monica", "Flo"], "pitch": 1.08, "rate": 0.85}},
+    "carmen": {"avatar": "Female_Adult_05", "eleven": "RgXx32WYOGrd7gFNifSf", "type": "human", "build": "f", "at": [7.6, 0, 3.0], "yaw": -90, "skin": "light", "hairStyle": "Hair_Long", "hairColor": "#4a2a1a", "top": "#7a2e3a", "pants": "#2e3440", "shoes": "#3b2618", "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.85}},
     "paseante": {"avatar": "Male_Adult_17", "type": "human", "build": "m", "at": [-6.4, 0, 40], "skin": "dark", "hairStyle": "Hair_SimpleParted", "hairColor": "#141010", "top": "#3f6e4a", "pants": "#c8b48c", "shoes": "#ffffff", "loop": [[-6.4, -10], [-6.4, 45]], "speed": 1.2},
     "paseante2": {"avatar": "Female_Adult_10", "type": "human", "build": "f", "at": [-6.0, 0, -5], "skin": "light", "hairStyle": "Hair_Buns", "hairColor": "#8a6a3a", "top": "#a33a5a", "pants": "#2a2a2a", "shoes": "#8a1c1c", "loop": [[-6.0, 48], [-6.0, -12]], "speed": 1.1}
   },
@@ -56,13 +56,20 @@
       {"do": "say", "who": "manuel", "text": "Muy bien, gracias. ¿Y tú? ¿Cómo estás?", "gesture": "nod", "label": {"target": "manuel", "word": "muy bien 👍", "seconds": 2.6}},
       {"do": "say", "who": "javier", "text": "¡Muy bien, muy bien! Gracias, amigo.", "face": "manuel", "gesture": "thumbsUp"},
       {"do": "checkWatch", "who": "manuel", "seconds": 1.9},
-      {"do": "say", "who": "manuel", "text": "¡Uy! ¡Me voy, me voy! ⌚", "face": "javier", "smile": 0, "label": {"target": "manuel", "word": "me voy ⌚", "seconds": 2.6}},
+      {"do": "say", "who": "manuel", "text": "¡Uy! ¡Me voy, me voy! ⌚", "tone": "gasps, panicked, in a hurry", "face": "javier", "smile": 0, "label": {"target": "manuel", "word": "me voy ⌚", "seconds": 2.6}},
       {"do": "parallel", "steps": [
-        {"do": "say", "who": "manuel", "text": "¡Adiós! ¡Hasta luego! 👋", "gesture": "wave", "smile": 0, "label": {"target": "manuel", "word": "hasta luego 👋", "seconds": 2.6}},
-        {"do": "sequence", "nowait": true, "delay": 1.1, "steps": [
-          {"do": "walk", "who": "manuel", "to": [1.95, 0, 36.7], "speed": 3.3},
-          {"do": "walk", "who": "manuel", "to": [-5.7, 0, 37.8], "speed": 3.6},
-          {"do": "walk", "who": "manuel", "to": [-6.3, 0, 85], "speed": 3.6}
+        {"do": "say", "who": "manuel", "text": "¡Adiós! ¡Hasta luego! 👋", "tone": "shouting, in a hurry, out of breath", "gesture": "wave", "smile": 0, "label": {"target": "manuel", "word": "hasta luego 👋", "seconds": 2.6}},
+        {"do": "sequence", "nowait": true, "delay": 0.45, "steps": [
+          {"do": "walk", "who": "manuel", "to": [2.7, 0, 35.5], "speed": 4.0, "pass": true},
+          {"do": "walk", "who": "manuel", "to": [1.4, 0, 36.6], "speed": 4.0, "pass": true},
+          {"do": "walk", "who": "manuel", "to": [-0.6, 0, 36.6], "speed": 4.0, "pass": true},
+          {"do": "walk", "who": "manuel", "to": [-4.2, 0, 34.0], "speed": 4.0, "pass": true},
+          {"do": "walk", "who": "manuel", "to": [-6.5, 0, 30.5], "speed": 4.0, "pass": true},
+          {"do": "walk", "who": "manuel", "to": [-6.6, 0, -45], "speed": 4.0}
+        ]},
+        {"do": "sequence", "nowait": true, "delay": 0.9, "steps": [
+          {"do": "camera", "look": "manuel", "duration": 1.4},
+          {"do": "camera", "look": "javier", "duration": 0.1}
         ]}
       ]},
       {"do": "say", "who": "javier", "text": "¡Adiós, amigo! ¡Hasta luego! 👋", "face": "manuel", "gesture": "wave", "label": {"target": "javier", "word": "adiós 👋", "seconds": 2.6}}

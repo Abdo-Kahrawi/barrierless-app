@@ -149,7 +149,7 @@ export class Rigged extends Actor {
     // palm up and turned in toward the body, as when carrying an apple
     if (this.palm) this.palm[side] = () => new THREE.Vector3(-s * .55, 1, .1).applyQuaternion(this.group.quaternion);
   }
-  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; if (this.palm) this.palm[side] = null; if (this.gripAxis) this.gripAxis[side] = null; }
+  release(side = 'R') { this.setIK(side, null); this.handPose[side] = 'relaxed'; if (this.palm) this.palm[side] = null; if (this.gripAxis) this.gripAxis[side] = null; if (this.gripBend) this.gripBend[side] = null; }
 
   gesture(name, seconds = 1.6) {
     return new Promise(resolve => this.gestures.push({ name, t: 0, d: seconds, resolve }));
@@ -303,6 +303,9 @@ export class Rigged extends Actor {
       cl.forEach((c, i) => { c.parent.getWorldQuaternion(_q1); c.quaternion.copy(_q1.invert().multiply(keep[i])); c.updateMatrixWorld(true); });
       this.aim(head, this.headFwd, this.lookDir, .8 * this.lookW);
     }
+    // headRest { roll, pitch }: the head laid to one side (on a shoulder); it eases in and out
+    const hr = this.headLay ||= { roll: 0, pitch: 0 }; spring(hr, 'roll', this.headRest?.roll || 0, dt, 6); spring(hr, 'pitch', this.headRest?.pitch || 0, dt, 6);
+    if (!pose?.head && Math.abs(hr.roll) + Math.abs(hr.pitch) > .002) pose = { w: 1, head: hr };
     if (pose?.head) {
       const { yaw = 0, pitch = 0, roll = 0 } = pose.head;
       const right = _v1.set(1, 0, 0).applyQuaternion(bodyQ);
@@ -361,7 +364,7 @@ export class Human extends Rigged {
     o = { hairColor: '#4a3426', ...o };
     super(new THREE.Group());
     this.name = o.name;
-    this.voice = o.voice || {};
+    this.voice = o.voice || {}; this.eleven = o.eleven;
     this.color = o.color || o.top || '#555';
     this.initRig();
 

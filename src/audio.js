@@ -13,16 +13,13 @@ export class Ambience {
     // a filtered noise bed: soft wind in the forest, low traffic rumble in the city
     const bed = ctx.createBufferSource(); bed.buffer = buf; bed.loop = true;
     this.bedFilter = ctx.createBiquadFilter(); this.bedFilter.type = 'lowpass'; this.bedFilter.frequency.value = 380;
-    this.bedGain = ctx.createGain(); this.bedGain.gain.value = .05;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = .12;
-    const lfoAmt = ctx.createGain(); lfoAmt.gain.value = .03;
-    lfo.connect(lfoAmt).connect(this.bedGain.gain);
+    this.bedGain = ctx.createGain(); this.bedGain.gain.value = 0;        // steady, never rising and falling: that sounds like sea waves
     bed.connect(this.bedFilter).connect(this.bedGain).connect(this.master);
-    bed.start(); lfo.start();
-    this.kind = 'forest';
+    bed.start();
+    this.kind = null;                                                    // silent until setKind: a scene is on screen
 
     const birds = () => {
-      if (this.kind === 'forest' || (this.kind !== 'home' && Math.random() < .25) || (this.kind === 'home' && Math.random() < .1)) this.chirp();
+      if (this.kind && (this.kind === 'forest' || (this.kind !== 'home' && Math.random() < .25) || (this.kind === 'home' && Math.random() < .1))) this.chirp();
       setTimeout(birds, 1800 + Math.random() * 4500);
     };
     setTimeout(birds, 1500);

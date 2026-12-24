@@ -11,8 +11,12 @@ const EASE = {
 // Lines said with a smile: greetings, thanks, nice-to-meet-you, praise, happy emoji (any of the app's languages).
 const FRIENDLY = /😊|🙂|😋|👍|👋|☀|🏠|(?:^|[^\p{L}])(hola|buen[oa]s|encantad[oa]|gracias|muy bien|qué bien|qué rico|pasa|bonjour|salut|enchanté|merci|très bien|hello|hi|nice to meet|thanks|great|welcome)(?=$|[^\p{L}])/iu;
 
+const BEND = 1.12;           // how far someone standing bends over the table to set a thing down (rad)
+const PLATE_UP = .021;      // how high above a plate's centre the middle of a churro lies (m)
 // Where a churro lies in the hand (cm): along the fingers from the hand anchor, and off the palm.
-const STICK = { x: 1.4, y: 1.9 }, GLASS = { x: 0.4, y: 5.3 };
+const STICK = { x: 1.4, y: 1.9 }, GLASS = { x: 0.4, y: 5.3 }, TOAST = { x: 6.5, y: 1.9 };
+// A cup's handle: its outer side lies in the crook of the index finger, this far (cm) back from the middle joint and in from the finger's line.
+const HANDLE = { back: 1.4, off: 1.25 };
 
 export class Director {
   constructor({ scene, camera, world, actors, ui, voice, audio, sceneName }) {
@@ -23,6 +27,7 @@ export class Director {
     this.lookAt = new THREE.Vector3();
     this.lookGoal = null;
     this.camWalking = false;
+    if (world) world.people = Object.values(actors || {});           // (cars stop for them)
     for (const a of Object.values(actors || {})) a.table = world?.table || null;      // hands stay out of it
   }
 
@@ -134,8 +139,13 @@ export class Director {
   // A list of steps in order. Steps started inside a part belong to that time through it: if the part
   // is replayed meanwhile, whatever was still going on from before (a run with more legs, say) stops.
   async run(steps) {
-    const token = this.partToken;
-    for (const s of steps) { if (token?.dead) return; await this.step(s); }
+    const token = this.partToken, chain = { dead: false };
+    for (const [i, s] of steps.entries()) {
+      if (token?.dead || chain.dead) return;
+      const a = s.do === 'walk' && this.actors[s.who];
+      if (a) { a.chain = chain; a.after = steps.slice(i + 1); }        // (so that a replay can take their way up again where it was)
+      await this.step(s);
+    }
   }
 
   async step(s) {
@@ -179,14 +189,43 @@ export class Director {
       if (!d.loop) continue;
       const a = this.actors[name];
       a.extra = true;
-      (async () => {
-        for (let i = 0; ; i = (i + 1) % d.loop.length) {
+      a.stroll = async (i = 0) => {
+        const chain = a.chain = { dead: false };
+        for (; ; i = (i + 1) % d.loop.length) {
           const [x, z] = d.loop[i];
+          a.leg = i;
           await this.walkTo(a, new THREE.Vector3(x, 0, z), d.speed || 1.2);
+          if (chain.dead) return;
+          a.leg = (i + 1) % d.loop.length;
           await this.wait(d.pause ?? .5);
+          if (chain.dead) return;
         }
-      })();
+      };
+      a.stroll();
     }
+  }
+
+  // Everyone and everything on the move besides the people of a part (someone still running off, people
+  // strolling, the traffic): returns a function that puts them back where they are now, still going.
+  saveMoving(except) {
+    const others = Object.entries(this.actors).filter(([, a]) => !except.includes(a)).map(([who, a]) => ({
+      who, a, p: a.group.position.clone(), yaw: a.group.rotation.y, target: a.targetYaw, look: a.look, speed: a.speed, pace: a.pace,
+      dir: a.lastDir?.clone(), coast: a.coast && { ...a.coast }, leg: a.leg, after: a.after,
+      goal: a.goal && { to: a.goal.target.toArray(), speed: a.goal.speed, pass: a.goal.pass } }));
+    const world = this.world.save?.();
+    return () => {
+      for (const o of others) {
+        const a = o.a;
+        if (a.chain) a.chain.dead = true;                              // what they went on to do since then is undone
+        if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
+        a.group.position.copy(o.p); a.setYaw(o.yaw); a.targetYaw = o.target; a.look = o.look;
+        a.speed = o.speed; a.pace = o.pace; a.lastDir = o.dir?.clone();
+        a.coast = o.goal && o.dir ? { dir: o.dir.clone(), v: o.speed } : o.coast && { ...o.coast };
+        if (a.stroll) a.stroll(o.leg);
+        else if (o.goal) this.run([{ do: 'walk', who: o.who, ...o.goal }, ...(o.after || [])]).catch(e => console.error(e));
+      }
+      world?.();
+    };
   }
 
   // Who looks where while someone talks.
@@ -224,7 +263,10 @@ export class Director {
   }
 
   // ---------- steps ----------
-  async do_parallel(s) { await Promise.all(s.steps.map(x => this.step(x))); }
+  async do_parallel(s) {
+    for (const x of s.steps) { const a = x.do === 'walk' && this.actors[x.who]; if (a) { a.chain = null; a.after = []; } }      // (a walk of its own: nothing follows it)
+    await Promise.all(s.steps.map(x => this.step(x)));
+  }
   async do_sequence(s) { await this.run(s.steps); }
   async do_wait(s) { await this.wait(s.seconds); }
 
@@ -253,6 +295,7 @@ export class Director {
       things: Object.values(this.world.objects || {}).filter(o => o?.isObject3D).map(o => ({ o, parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), held: o.userData.held, yours: o.userData.yours, put: o.userData.save?.() })),
       holding: people.map(a => a.holding),
     };
+    const putBackMoving = this.saveMoving(people);
     const words = { es: ['Otra vez', 'Seguir'], fr: ['Encore', 'Continuer'], en: ['Again', 'Go on'] }[(this.voice.lang || 'en').slice(0, 2)] || ['Again', 'Go on'];
     const test = new URLSearchParams(location.search).get('replays');   // test hook: ?replays=1,0,0 (one per part)
     const outer = this.partToken;
@@ -268,6 +311,7 @@ export class Director {
       token.dead = true;                                               // leftovers of the last time through stop
       this.voice.stop?.();
       for (const { a, p, yaw, target } of snap.people) {
+        if (a.chain) a.chain.dead = true;
         if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
         a.speed = 0;
         a.group.position.copy(p); a.setYaw(yaw); a.targetYaw = target; a.coast = null;
@@ -283,7 +327,8 @@ export class Director {
       this.camBase.copy(snap.cam); this.lookAt.copy(snap.look); this.lookGoal = snap.lookGoal;
       for (const [d, ang] of snap.doors) d.set(ang);
       await this.wait(.3);
-      await this.fade(0);
+      putBackMoving();                                                 // the street goes on from the same moment as the first time
+      this.fade(0);
     }
   }
   // Fade the view to black (1) or back (0).
@@ -333,9 +378,11 @@ export class Director {
       this.ui.label(() => this.pos(s.label.target).add(new THREE.Vector3(0, onPerson ? -.62 : 0, 0)), s.label.word, s.label.seconds || 4);
     }
     if (s.gesture && a.gesture) a.gesture(s.gesture, s.gestureSeconds || 1.8);
+    const cfg = { ...a.voice, who: s.who, eleven: a.eleven };
+    await this.voice.prepare?.(s.text, cfg);                             // (a line made up on the spot: have its sound ready first)
     a.talking = true;
     this.ui.bubble(a, s.text);
-    await this.voice.speak(s.text, { ...a.voice, who: s.who });
+    await this.voice.speak(s.text, cfg);
     a.talking = false;
     this.ui.hideBubble(a, .8);
     if (s.point && !s.keepPoint) this.relaxArm(a);
@@ -536,15 +583,15 @@ export class Director {
 
   // Reach for an object on the table and take hold of it at `grip` (a point in the object's own space).
   // `at` (optional): where the hand goes, when that isn't simply the grip point.
-  async takeHold(a, o, grip, palm, shape = 'grip', at = () => o.localToWorld(grip.clone()), { axis = null, pole = [-.6, -1, -.1] } = {}) {
+  async takeHold(a, o, grip, palm, shape = 'grip', at = () => o.localToWorld(grip.clone()), { axis = null, pole = [-.6, -1, -.1], bend = null, before = 'open' } = {}) {
     const V = THREE.Vector3;
     a.look = () => o.getWorldPosition(new V());
     this.leanTo(a, o.getWorldPosition(new V()));
     // a cup: the open hand comes up beside it first, then closes in, so the fingers never pass through it
-    let gap = axis && shape === 'glass' ? .07 : 0;
+    let gap = axis && (shape === 'glass' || shape === 'hook') ? .07 : 0;
     a.setIK('R', () => gap ? at().addScaledVector(palm(), -gap) : at(), pole);
-    if (a.gripAxis) a.gripAxis.R = axis;                               // a glass: the hand stays square to it
-    a.handPose.R = 'open';
+    if (a.gripAxis) { a.gripAxis.R = axis; (a.gripBend ||= {}).R = bend; }                               // a glass: the hand stays square to it
+    a.handPose.R = before;
     if (a.palm) a.palm.R = palm;
     if (gap) { const g = gap; await this.wait(.6); await this.tween(.25, k => { gap = g * (1 - k); }); }
     else await this.wait(.8);
@@ -561,9 +608,17 @@ export class Director {
     if (o.userData.kind === 'cup') {
       const { height: h = .09, radius: rad = .04 } = o.userData;
       const axis = () => o.localToWorld(new V(0, h * .5, 0));
-      if (o.userData.handle && !body) {                                         // fingers through the handle, palm toward the cup
-        const grip = o.userData.handle.clone().add(new V(.014, -.006, 0));   // fingertips through the handle, not over the rim
-        return { grip, shape: 'pinch', palm: () => axis().sub(o.localToWorld(grip.clone())).normalize() };
+      if (o.userData.handle && !body) {
+        // As people hold a hot cup: the index finger through the handle, the thumb pressing on top of it, the other
+        // fingers curled underneath, clear of the hot side. The hand points at the cup from behind the handle, palm
+        // to the left, and comes in from the right with the finger already hooked.
+        const grip = o.userData.handle.clone(), hand = a.bones.hand_r, knuckle = a.fingers.R.find(f => f.f === 1 && f.j === 1).bone;
+        const turn = v => v.applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())), up = () => turn(new V(0, 1, 0));
+        const at = () => {
+          const k = hand.worldToLocal(knuckle.getWorldPosition(new V())).add(new V(-HANDLE.back, HANDLE.off, 0));      // where in the hand the handle lies
+          return o.localToWorld(grip.clone()).add(a.handR.position.clone().sub(k).multiplyScalar(hand.getWorldScale(new V()).x).applyQuaternion(a.gripQ.R));
+        };
+        return { grip, shape: 'hook', before: 'hookOpen', palm: () => turn(new V(0, 0, 1)), axis: up, bend: 1, pole: [-.45, -1, .1], at };
       }
       // a glass: the hand comes from the person's right and wraps round it, thumb side up, half way up
       const grip = new V(0, h * (o.userData.handle ? .6 : .45), 0);
@@ -581,9 +636,12 @@ export class Director {
         at: () => o.localToWorld(grip.clone()).add(off()) };
     }
     if (o.userData.kind === 'flat') {
-      const half = o.userData.half || .055, off = this.gripOffset(a, 2, 2.2);
-      return { at: () => o.localToWorld(new V(half - .012, 0, 0)).add(off()), grip: new V(half - .012, 0, 0), shape: 'pinch',
-        palm: () => new V(-1, -.45, 0).normalize().applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())) };
+      // by the side on their right (local +z): fingers over the edge, thumb under it, the hand beside the
+      // slice and level with it. Never from the far end: then the slice lies across the palm and cuts into the wrist.
+      const grip = new V(.012, 0, (o.userData.halfZ || .04) - .004), off = this.gripOffset(a, TOAST.x, TOAST.y);
+      const up = () => new V(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+      return { grip, shape: 'slice', palm: () => up().negate(), axis: up, pole: [-1, -.7, .1],
+        at: () => o.localToWorld(grip.clone()).add(off()) };
     }
     return this.stickHold(o, a);
   }
@@ -620,17 +678,27 @@ export class Director {
     const from = o.userData.level ?? 1;
     await this.tween(seconds, k => { set(from + (to - from) * k); follow(); });
   }
-  // Open the hand and draw it back off the thing (away from the palm side) before it goes anywhere else.
-  // From a cup or glass it then goes up, clear of the rim, so on its way back it passes over it, not through it.
+  // Open the hand and take it back to where it rests, in one unhurried curve: off the thing first (away from the
+  // palm side), then in toward the body, the palm turning down and the back straightening on the way. No stops.
   async letGo(a, o) {
-    a.handPose.R = 'open';
-    await this.wait(.25);
+    a.handPose.R = 'loose';
+    await this.wait(.2);
     if (!a.ik.R || !a.palm?.R) return;
-    const p = a.ik.R.fn(), away = a.palm.R().clone().multiplyScalar(-1), pd = a.palm.R().clone(); let k = 0, rise = 0;
-    const cup = o?.userData.kind === 'cup', up = cup ? (o.userData.height || .09) + .05 : 0, back = cup && o.userData.handle ? .05 : .08;
-    a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(away, back * k).add(new THREE.Vector3(0, up * rise, 0));
-    await this.tween(.25, v => { k = v; });
-    if (up) await this.tween(.4, v => { rise = v; });
+    const V = THREE.Vector3, p = a.ik.R.fn().clone(), pd = a.palm.R().clone(), away = pd.clone().negate();
+    const rest = a.seated && a.restHands?.R;
+    if (!rest) {
+      let k = 0; a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(away, .08 * k);
+      return this.tween(.25, v => { k = v; });
+    }
+    if (away.y > .6) away.set(0, 1, 0);                                 // the hand lies on top of it (a slice, a plate, a churro): straight up first
+    const flatAway = away.clone().setY(0), end = rest().clone();
+    const p1 = p.clone().addScaledVector(away, .09).add(new V(0, .035, 0)), p2 = end.clone().add(new V(0, .09, 0)).addScaledVector(flatAway, .06);
+    const down = new V(0, -1, 0), c = new V(), t = new V();
+    let k = 0;
+    a.ik.R.fn = () => { const u = 1 - k; return c.copy(p).multiplyScalar(u * u * u).addScaledVector(p1, 3 * u * u * k).addScaledVector(p2, 3 * u * k * k).addScaledVector(rest(), k * k * k).clone(); };
+    a.palm.R = () => t.copy(pd).lerp(down, Math.min(1, Math.max(0, (k - .15) / .6))).normalize().clone();
+    const lean = a.lean || 0, side = a.leanSide || 0;
+    await this.tween(Math.min(1.25, .75 + p.distanceTo(end) * .9), v => { k = v; a.lean = lean * (1 - v); a.leanSide = side * (1 - v); if (v > .5) a.handPose.R = 'relaxed'; });
   }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
@@ -674,7 +742,8 @@ export class Director {
       o.position.add(p.clone().sub(rimNow));
     };
     const start = o.getWorldPosition(new V()).add(new V(0, h, 0));
-    const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .12).addScaledVector(f.up, -.09); };
+    const low = hold.shape === 'hook';                                  // a cup with a handle is held lower and further out between sips: the elbow hangs, the forearm is easy
+    const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, low ? .17 : .12).addScaledVector(f.up, low ? -.17 : -.09); };
     const lip = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .012).addScaledVector(f.up, -.012); };
     await this.tween(.7, k => pose(start.clone().lerp(ready(), k).add(new V(0, Math.sin(k * Math.PI) * .04, 0)), .1 * k));
     a.look = this.mealGaze(a);
@@ -683,11 +752,15 @@ export class Director {
       const hot = s.hot && i === 0;
       a.jawHold = .35;
       await this.tween(.45, k => pose(ready().lerp(lip(), k), .1 + (hot ? .35 : .75) * k));
-      if (hot) {                                                       // too hot: pull back at once
-        await this.tween(.12, () => pose(lip(), .45));
+      if (hot) {                                                       // one small sip, too hot: pull back at once, and say so with the cup still in hand
+        this.audio.sip?.();
+        await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .05), .3, () => pose(lip(), .45));
         a.jawHold = null;
         await this.tween(.25, k => pose(lip().lerp(ready(), k), .45 - .35 * k));
-        await this.tween(.4, () => pose(ready(), .1));                 // (still following the head, which never keeps quite still)
+        let done = !s.steps;
+        const said = s.steps && this.run(s.steps).then(() => { done = true; });
+        do await this.tween(.2, () => pose(ready(), .1)); while (!done);      // (still following the head, which never keeps quite still)
+        await said;
         continue;
       }
       this.audio.sip?.();
@@ -720,14 +793,15 @@ export class Director {
       o.userData.held = true;
     }
     const F = () => this.faceFrame(a);
+    let tip = 0;
     // pose: the bite end at p, the object pointing from p back toward the hand along `dir`
     const pose = (p, dir) => {
-      o.quaternion.copy(this.frameFrom(dir));
+      o.quaternion.copy(this.frameFrom(dir, flat ? F().side.clone().multiplyScalar(-.3 * tip).add(new V(0, 1, 0)) : undefined));      // (a slice dips a little to the hand's side)
       o.position.copy(p).sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion));
     };
     const biteNow = () => o.localToWorld(biteL.clone());
-    const dirNow = () => o.localToWorld(gripL.clone()).sub(biteNow()).normalize();
-    const outDir = () => { const f = F(); return flat ? f.fwd.clone().addScaledVector(f.up, -.3).addScaledVector(f.side, .3) : f.fwd.clone().multiplyScalar(.8).addScaledVector(f.up, -.35).addScaledVector(f.side, -.2); };
+    const dirNow = () => flat ? new V(1, 0, 0).applyQuaternion(o.quaternion) : o.localToWorld(gripL.clone()).sub(biteNow()).normalize();
+    const outDir = () => { const f = F(); return flat ? f.fwd.clone().addScaledVector(f.up, -.12).addScaledVector(f.side, -.25) : f.fwd.clone().multiplyScalar(.8).addScaledVector(f.up, -.35).addScaledVector(f.side, -.2); };
     const ready = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .13).addScaledVector(f.up, -.07); };
     const bite = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, -.004).addScaledVector(f.up, -.012); };
     const path = async (seconds, from, to, d0, d1) => this.tween(seconds, k => pose(from().clone().lerp(to(), k), d0().clone().lerp(d1(), k)));
@@ -748,7 +822,7 @@ export class Director {
       const up = p0.clone().add(new V(0, .07, 0));                     // lifted clear of the plate before sitting back
       await path(.3, () => p0, () => up, () => dd0, () => dd0);
       a.lean = .02; a.leanSide = 0;
-      await path(.6, () => up, ready, () => dd0, outDir);
+      await this.tween(.6, k => { tip = k; pose(up.clone().lerp(ready(), k), dd0.clone().lerp(outDir(), k)); });
     }
     a.lean = .02; a.leanSide = 0; a.eating = true;
     a.look = this.mealGaze(a, .12);
@@ -775,20 +849,20 @@ export class Director {
     }
     if (s.show) {                                                      // lower it and hold it a moment: the bite shows
       const show = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .2).addScaledVector(f.up, -.22).addScaledVector(f.side, .06); };
-      const showDir = () => { const f = F(); return f.fwd.clone().addScaledVector(f.side, .5).addScaledVector(f.up, -.15); };
+      const showDir = () => { const f = F(); return f.fwd.clone().addScaledVector(f.side, -.3).addScaledVector(f.up, -.1); };
       await path(.6, ready, show, outDir, showDir);
       a.look = () => biteNow();
       await path(s.show, show, show, showDir, showDir);
       await path(.5, show, ready, showDir, outDir);
     }
-    const pr = ready(), dr = outDir();
+    const pr = ready(), dr = outDir(), qr = o.quaternion.clone();
     a.eating = false;
     this.leanTo(a, home);
     const homeP = home.clone(), mid = () => homeP.clone().add(new V(0, .08, 0));
     // back onto the plate, flat
     await this.tween(.7, k => {
       o.position.lerpVectors(pr.clone().sub(biteL.clone().multiply(o.scale).applyQuaternion(o.quaternion)), mid(), k);
-      o.quaternion.slerpQuaternions(this.frameFrom(dr), homeQ, k);
+      o.quaternion.slerpQuaternions(flat ? qr : this.frameFrom(dr), homeQ, k);
     });
     o.userData.held = false;
     await this.putBack(a, o, homeP, homeQ, .25);
@@ -796,31 +870,48 @@ export class Director {
     setTimeout(() => { a.chewing = false; }, 1600);
   }
 
-  // Pass something across the table to the learner. It ends up in front of the camera ("in your
-  // hand"), or with s.place: [x, z] set down on the table at your place.
+  // Pass something across the table to the learner. It is set down in front of you, in the
+  // giver's hand all the way: at s.place: [x, z], or on your own plate when the table has one laid for you
+  // (world.yourPlate). Without a table it goes into your hand.
   async do_pass(s) {
     const V = THREE.Vector3;
     const a = this.actors[s.who], o = this.world.objects[s.object];
     if (o.userData.yours) return;                                      // already in front of you
+    if (s.stand != null && a.seated && a.startSteps) return this.standAndPass(a, o, s);
+    const plate = !s.place && this.world.yourPlate?.getWorldPosition(new V());
+    if (plate) plate.addScaledVector(a.shoulderWorld('R').sub(plate).setY(0).normalize(), .065);      // on the giver's side of it, as anyone would
+    const place = s.place || (plate && [plate.x, plate.z]), placeY = s.placeY ?? (plate ? plate.y + PLATE_UP : null);
     const stick = o.userData.kind === 'stick';
     const leftOfA = () => new V(1, 0, 0).applyQuaternion(a.group.quaternion);
     // a churro: thumb toward the giver's left, whichever end that is
     const flip = stick && new V(1, 0, 0).applyQuaternion(o.quaternion).dot(leftOfA()) > 0;
     const hold = stick ? this.stickHold(o, a, flip) : this.holdOf(o, a, { body: true });
     if (!o.userData.held) await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
-    if (!s.place) a.lean = .08;
+    o.userData.held = true;
+    if (!place) a.lean = .08;
     const from = o.position.clone(), y0 = from.y;
-    if (s.place) {                                                     // carried over and set down in front of you, in hand all the way
+    if (place) {                                                       // carried over and set down in front of you, in hand all the way
       a.look = () => o.getWorldPosition(new V());
-      const end = new V(s.place[0], s.placeY ?? y0, s.place[1]);        // placeY: when it was on a plate and goes on the bare table
+      const drop = stick ? .022 : 0;                                    // a fist can't go down into the plate: a churro is let go just above it
+      const end = new V(place[0], (placeY ?? y0) + drop, place[1]);              // placeY: when it was on a plate and goes on the bare table
       this.leanTo(a, end);
       // s.carry: things lying on it (toast on its plate) go along
       const load = (s.carry || []).map(n => this.world.objects[n]).map(x => [x, x.position.clone().sub(from)]);
       const high = o.userData.kind === 'dish' ? .06 : .1;
+      // a churro turns with the arm on the way, so it stays across the palm
+      const q0 = o.quaternion.clone(), reach = end.clone().sub(a.shoulderWorld('R')).setY(0).normalize();
+      const q1 = stick ? this.frameFrom(new V(0, 1, 0).cross(reach).multiplyScalar(flip ? 1 : -1)) : q0;
       await this.tween(1.3, k => {
+        o.quaternion.slerpQuaternions(q0, q1, k);
         o.position.lerpVectors(from, end, k).add(new V(0, Math.sin(k * Math.PI) * high, 0));
         for (const [x, d] of load) x.position.copy(o.position).add(d);
       });
+      if (drop) {                                                      // the hand stays where it is, opens, and the churro lands
+        const hand = a.ik.R.fn(), pd = a.palm.R().clone();
+        a.ik.R.fn = () => hand.clone(); a.palm.R = () => pd.clone(); a.handPose.R = 'open'; o.userData.held = false;
+        await this.wait(.12);
+        await this.tween(.09, k => { o.position.y = end.y - drop * k * k; });
+      }
       this.audio.clink?.();
       await this.wait(.2);
       await this.letGo(a, o);
@@ -848,6 +939,83 @@ export class Director {
     await this.do_give({ object: s.object });
     a.release('R'); a.lean = 0; a.leanSide = 0;
     a.look = null;
+  }
+
+  // Get up from the table: the chair is pushed back, the feet come in under, they lean forward and rise.
+  async rise(a, seconds = 1.5) {
+    const V = THREE.Vector3, at = a.group.position.clone(), yaw = a.group.rotation.y, back = new V(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const seat = Object.entries(this.world.seats || {}).sort((p, q) => at.distanceTo(new V(...p[1].at)) - at.distanceTo(new V(...q[1].at)))[0];
+    const chair = this.world.chairs?.[seat?.[0]], chairAt = chair?.position.clone(), up = at.clone().addScaledVector(back, -.03), rest = this.world.seats[seat[0]].rest;
+    const ri = a.rise = { k: 0, sit: a.feetNow(), stand: a.feetStanding(up, yaw) };
+    a.sat = { at, up, ri, rest };
+    this.pushUp(a, ['L']);
+    const ss = (x, p, q) => { x = Math.min(1, Math.max(0, (x - p) / (q - p))); return x * x * (3 - 2 * x); };
+    a.sat.pose = k => { ri.k = k; a.group.position.lerpVectors(at, up, ss(k, .2, .9)); chair?.position.copy(chairAt).addScaledVector(back, .26 * ss(k, .1, .75)); if (a.seated !== k < .45) a.sit(k < .45, a.sat.rest); };
+    await this.tween(seconds, a.sat.pose, 'linear');
+    a.rise = null; a.release('L');
+  }
+  // While getting up or sitting down a free hand stays on the table for support, and between there and hanging
+  // at their side it goes up over the edge: never through the table.
+  pushUp(a, sides) {
+    const V = THREE.Vector3, down = new V(0, -1, 0), up = new V(0, 1, 0);
+    for (const side of sides) {
+      const sx = side === 'L' ? 1 : -1, beside = () => a.group.localToWorld(new V(sx * .27, .57 * a.H, .03));
+      const ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      a.setIK(side, () => { const k = a.rise ? ss((a.rise.k - .5) / .5) : 1; return a.palmOn(side, a.sat.rest[side]).lerp(beside(), k).add(new V(0, Math.sin(k * Math.PI) * .07, 0)); }, [sx * .8, -.6, -.4]);
+      a.handPose[side] = 'rest'; a.palm[side] = () => down.clone(); a.gripAxis[side] = () => up.clone();
+    }
+  }
+  // ... and sit down again.
+  async sitDown(a, seconds = 1.5) {
+    this.pushUp(a, ['L', 'R']);
+    await this.wait(.4);
+    a.rise = a.sat.ri; a.rise.stand = a.feetNow();
+    await this.tween(seconds, k => a.sat.pose(1 - k), 'linear');
+    a.rise = null; a.release('L'); a.release('R'); a.sat = null;
+  }
+  // Pass something you couldn't reach from the chair: pick it up, get up, step along the table with it, set it
+  // down in front of the learner, step back and sit. s.stand: the x along the table where they stand to do it.
+  async standAndPass(a, o, s) {
+    const V = THREE.Vector3, hold = this.holdOf(o, a, { body: true });
+    await this.takeHold(a, o, hold.grip, hold.palm, hold.shape, hold.at, hold);
+    o.userData.held = true;
+    // carried in front of the chest, level; `free` 0..1: on the way from one place to the next
+    const chest = () => a.group.localToWorld(new V(-.14, .6 * a.H, .34)), from = o.position.clone(), end = new V(s.place[0], from.y, s.place[1]);
+    let pos = () => from.clone(), on = true;
+    const follow = () => { if (on) this.tween(30, () => { if (on) o.position.copy(pos()); }, 'linear').then(follow); };      // (one long run: starting again leaves a frame out, and the cup stutters)
+    follow();
+    const glide = (p, q, seconds, arc = 0) => this.tween(seconds, k => { pos = () => p().lerp(q(), k).add(new V(0, Math.sin(k * Math.PI) * arc, 0)); }).then(() => { pos = q; });
+    a.look = () => o.getWorldPosition(new V());
+    a.lean = .05; a.leanSide = 0;
+    a.palm.R = () => new V(1, 0, .3).normalize().applyQuaternion(a.group.quaternion);      // from her right, whatever the forearm does (bending down it hangs straight, and gives no direction)
+    await Promise.all([glide(() => from.clone(), chest, 1.3, .05), this.wait(.25).then(() => this.rise(a))]);
+    a.look = () => end.clone();
+    const spot = a.sat.up.clone().setX(s.stand).setZ(this.world.table.z1 + .14);      // close up to the table
+    // the elbow goes out to the side: bending down the arm hangs straight, and an elbow told to point down would have no side to go to
+    const pole = a.ik.R.pole, p0 = pole?.clone?.() || new V(...pole), p1 = new V(-1, .1, -.5);
+    await Promise.all([this.stepTo(a, spot, null, 1), this.tween(1, k => { const v = p0.clone().lerp(p1, k); if (pole.isVector3) pole.copy(v); else [pole[0], pole[1], pole[2]] = v.toArray(); })]);
+    // leaning over the table on the other hand
+    const prop = new V(spot.x - .1, this.world.table.y + .012, this.world.table.z1 - .13), beside = () => a.group.localToWorld(new V(.27, .57 * a.H, .03));
+    let kp = 0; const over = () => a.palmOn('L', prop).lerp(beside(), 1 - kp).add(new V(0, Math.sin(kp * Math.PI) * .11, 0));
+    a.setIK('L', over, [.8, -.5, -.4]); a.handPose.L = 'rest'; a.palm.L = () => new V(0, -1, 0); a.gripAxis.L = () => new V(0, 1, 0);
+    await Promise.all([this.tween(1, k => { kp = Math.min(1, k * 1.25); a.lean = BEND * k; a.leanSide = -.12 * k; }), glide(chest, () => end.clone(), 1.6, .03)]);
+    on = false; o.position.copy(end);
+    this.audio.clink?.();
+    await this.wait(.2);
+    o.userData.held = false; o.userData.yours = true;
+    // the hand opens and comes away beside it, then they straighten up
+    a.handPose.R = 'open';
+    const p = a.ik.R.fn().clone(), pd = a.palm.R().clone(); let k1 = 0;
+    a.palm.R = () => pd.clone(); a.ik.R.fn = () => p.clone().addScaledVector(pd, -.1 * k1).add(new V(0, .05 * k1, 0));
+    await this.tween(.35, k => { k1 = k; });
+    a.look = () => this.pos('you');
+    const hand = a.ik.R.fn().clone(), hip = () => a.group.localToWorld(new V(-.27, .57 * a.H, .03)); let k2 = 0;
+    a.handPose.R = 'relaxed'; a.ik.R.fn = () => hand.clone().lerp(hip(), k2).add(new V(0, Math.sin(k2 * Math.PI) * .08, 0));
+    await this.tween(.9, k => { k2 = k; kp = 1 - k; a.lean = BEND * (1 - k); a.leanSide = -.12 * (1 - k); });
+    a.release('R'); a.release('L');
+    await this.stepTo(a, a.sat.up, null, 1);
+    await this.sitDown(a);
+    setTimeout(() => { if (a.look) a.look = null; }, 1200);
   }
 
   // ---- the learner eats and drinks (first person: the food comes up to the camera).
@@ -938,8 +1106,9 @@ export class Director {
         await path(.6, () => r1, ready, () => e1, outDir);
       }
     }
-    const [px, pz] = s.plate || [.6, 0];
-    await this.youPutDown(o, px, pz, y0 > .9 ? .79 : Math.max(y0, .79));
+    const plate = this.world.yourPlate?.getWorldPosition(new V());
+    const [px, pz] = s.plate || (plate ? [plate.x, plate.z] : [.6, 0]);
+    await this.youPutDown(o, px, pz, plate ? plate.y + PLATE_UP + (flat ? .007 : 0) : y0 > .9 ? .79 : Math.max(y0, .79));
   }
 
   // You drink: lift the cup or glass to your mouth, tip it, sip (the level goes down as you
@@ -1040,6 +1209,13 @@ export class Director {
     const dist = from.distanceTo(target);
     if (dist < .03) return;
     const move = target.clone().sub(from).setY(0);
+    if (a.startSteps) {                                                // real steps: the feet stay put on the ground in turn
+      if (faceTarget) this.faceTo(a, faceTarget);
+      const n = a.startSteps(from, target);
+      await this.tween(Math.max(seconds, n * .4), k => { a.steps.k = k; a.group.position.lerpVectors(from, target, k * k * (3 - 2 * k)); if (faceTarget) this.faceTo(a, faceTarget); }, 'linear');
+      a.steps = null; a.speed = 0;
+      return;
+    }
     await this.tween(seconds, k => {
       a.group.position.lerpVectors(from, target, k);
       a.speed = k < .95 ? dist / seconds : 0;
@@ -1067,33 +1243,39 @@ export class Director {
   // Handshake: right hands meet between them, palms together, and pump a few times.
   async do_handshake(s) {
     const a = this.actors[s.a], b = this.actors[s.b];
-    await this.closeIn(a, b, s.gap ?? .78);
+    await this.closeIn(a, b, s.gap ?? .66);
     const V = THREE.Vector3;
     let t0 = this.time;
     const meet = () => {
       const m = a.shoulderWorld('R').add(b.shoulderWorld('R')).multiplyScalar(.5);
       const t = this.time - t0, ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-      m.y -= .42 + Math.sin(t * 13) * .03 * ss((t - .6) / .25) * ss((1.9 - t) / .25);   // the pump eases in and out
+      m.y -= .36 + Math.sin(t * 13) * .03 * ss((t - .6) / .25) * ss((1.9 - t) / .25);   // the pump eases in and out
       return m;
     };
     const leftOf = p => new V(1, 0, 0).applyQuaternion(p.group.quaternion);
-    // anchors sit 4.6 cm off each palm: offset so the palms end up ~2 cm apart
-    a.setIK('R', () => meet().addScaledVector(leftOf(a), .036), [-.4, -1, -.2]);
-    b.setIK('R', () => meet().addScaledVector(leftOf(b), .036), [-.4, -1, -.2]);
-    for (const p of [a, b]) { p.handPose.R = 'shake'; if (p.palm) p.palm.R = () => leftOf(p).add(new V(0, .15, 0)); }
+    // palm to palm: the anchors sit off each palm, and are offset back so the skin meets
+    const PRESS = .014;
+    a.setIK('R', () => meet().addScaledVector(leftOf(a), PRESS), [-.4, -1, -.2]);
+    b.setIK('R', () => meet().addScaledVector(leftOf(b), PRESS), [-.4, -1, -.2]);
+    for (const p of [a, b]) {
+      p.handPose.R = 'shake';
+      if (p.palm) p.palm.R = () => leftOf(p);
+      if (p.gripAxis) { p.gripAxis.R = () => new V(0, 1, 0); (p.gripBend ||= {}).R = .8; }      // the hands level, thumbs up: the palms meet squarely, not just the fingertips
+    }
     a.look = () => b.focus(); b.look = () => a.focus();
     await this.wait(.55);
+    a.touching = b; b.touching = a; a.touchKind = b.touchKind = 'shake';                // (tools/play.html measures it)
     t0 = this.time;
     this.audio.pat?.();
     await this.wait(s.seconds ?? 2.0);
+    a.touching = b.touching = null;
     a.release('R'); b.release('R');
     await this.wait(.35);
   }
 
-  // Hug, as people do it: each takes a step in, a little to their own left so the heads pass;
-  // they lean in, and since each chin goes over the other's right shoulder, the left arm goes over
-  // that shoulder and the right arm under, round the waist (the two people's arms then never cross);
-  // a couple of pats; then they let go and step back to where they stood, keeping their distance.
+  // Hug, as people do it: arms open, each takes a real step in, a little to their own left so the heads pass;
+  // chest to chest, the arms close round the other's back and each head comes to rest over the other's right
+  // shoulder, eyes closed for a moment; a couple of pats; then the arms open again and each steps back.
   async do_hug(s) {
     const a = this.actors[s.a], b = this.actors[s.b];
     const V = THREE.Vector3;
@@ -1101,58 +1283,72 @@ export class Director {
     const dir = pb0.clone().sub(pa0).setY(0).normalize();                    // a -> b
     const leftA = new V(dir.z, 0, -dir.x);                                     // a's left (b's right)
     const mid = pa0.clone().add(pb0).multiplyScalar(.5);
-    const gap = s.gap ?? .28, aside = Math.abs(a.H - b.H) > .05 ? .06 : .1;
-    const yawA = Math.atan2(dir.x, dir.z), yawB = Math.atan2(-dir.x, -dir.z);
-    a.faceYaw(yawA); b.faceYaw(yawB);
+    const gap = s.gap ?? .25, aside = .03;
+    a.faceYaw(Math.atan2(dir.x, dir.z)); b.faceYaw(Math.atan2(-dir.x, -dir.z));
     a.look = () => b.focus(); b.look = () => a.focus();
-    await this.wait(.2);
+    for (const p of [a, b]) p.smile?.(.9, 5);
+    await this.wait(.3);
 
-    let t0 = Infinity;
-    const pat = () => { const t = this.time - t0; return t > .7 && t < 1.8 ? Math.max(0, Math.sin(t * 9)) * .035 : 0; };   // before the hug t0 is Infinity
-    // Hand targets on the other's back (their +x is their left, -z their back). My left hand goes round
-    // their right side, my right hand round their left. Close in height: criss-cross, my left arm over
-    // their shoulder, my right round their waist. Different heights: over-under, the taller one's arms
-    // over the shorter one's shoulders, the shorter one's arms round the taller one's waist.
-    const overUnder = Math.abs(a.H - b.H) > .05;
-    const plan = (me, other) => {
-      if (!overUnder) return { L: [-.13, .78, -.09], R: [.1, .6, -.09], pat: 'R' };
-      return me.H > other.H ? { L: [-.11, .76, -.09], R: [.11, .74, -.09], pat: 'R' }
-                            : { L: [-.11, .6, -.09], R: [.11, .58, -.09], pat: 'L' };
+    let t0 = Infinity, wrap = 0;                                               // wrap: 0 arms open .. 1 closed round the other
+    const pat = () => { const t = this.time - t0; return t > .5 && t < 1.7 ? Math.max(0, Math.sin(t * 9)) * .035 : 0; };   // before the hug t0 is Infinity
+    // Which arm goes where on the other: each chin is over the other's right shoulder, so the left arm goes round
+    // them higher up and the right one lower, under their left arm; the taller one's arms lie higher. The arm goes
+    // round their side (`by`) and the palm lies on their back (`on`), just past the spine from where it came.
+    const spots = (me, other) => {
+      const up = me.H > other.H + .05 ? .03 : me.H < other.H - .05 ? -.03 : 0, out = {};
+      for (const [side, h, off] of [['L', .74 + up, .03], ['R', .68 + up, .13]]) {
+        const from = side === 'L' ? -1 : 1, [by, on] = other.torsoSpots([{ side: from, h: h * other.H }, { x: from * off, h: h * other.H }]);
+        out[side] = { by: () => by(from * .15, -.02), on: d => on(0, (side === 'L' ? .022 : .034) - d), from };
+      }
+      return out;
     };
-    const fwdOf = p => new V(0, 0, 1).applyQuaternion(p.group.quaternion);
-    const arms = () => {
+    const bez = (p, q, r, k) => p.clone().multiplyScalar((1 - k) * (1 - k)).addScaledVector(q, 2 * k * (1 - k)).addScaledVector(r, k * k);
+    const reach = () => {
       for (const [me, other] of [[a, b], [b, a]]) {
-        const P = plan(me, other);
+        const P = spots(me, other);
         for (const side of ['L', 'R']) {
-          const [x, h, z] = P[side];
-          me.setIK(side, () => other.group.localToWorld(new V(x, other.H * h, z - (P.pat === side ? pat() : 0))),
-            side === 'L' ? [1, h > .7 ? -.1 : -.5, -.2] : [-1, h > .7 ? -.1 : -.5, -.2]);
+          const sx = side === 'L' ? 1 : -1;
+          me.setIK(side, () => {
+            const open = me.group.localToWorld(new V(sx * .36, me.H * (side === 'L' ? .72 : .62), .36));
+            return bez(open, P[side].by(), P[side].on(side === 'R' ? pat() : 0), wrap);
+          }, [sx, side === 'L' ? .1 : .15, side === 'L' ? .1 : .3]);                                                       // elbows out, clear of the other's sides
+          me.handPose[side] = 'open';
+          if (me.gripAxis) (me.gripBend ||= {})[side] = 1.5, me.gripAxis[side] = () => wrap > .45 ? new V(0, 0, 1).applyQuaternion(other.group.quaternion) : null;      // the hand lies along their back, not pointing out past it
+          // palms face in toward the other all the way: from the side at first, flat on the back at the end
+          if (me.palm) me.palm[side] = () => new V(-sx * (1 - wrap), 0, .25).applyQuaternion(me.group.quaternion).addScaledVector(new V(0, 0, 1).applyQuaternion(other.group.quaternion), wrap).normalize();
         }
-        me.handPose.R = me.handPose.L = 'cup';
-        if (me.palm) me.palm.R = me.palm.L = () => fwdOf(other);
-        me.lean = .1;
-        // chin over the other's right shoulder
-        me.look = () => other.group.localToWorld(new V(-.45, other.H * .86, -.35));
       }
     };
-    // the step in; arms come up as they arrive
+    reach();
+    a.touching = b; b.touching = a; a.touchKind = b.touchKind = 'hug';                // (tools/play.html measures it)
     await Promise.all([
-      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2).addScaledVector(leftA, aside), null, .85),
-      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2).addScaledVector(leftA, -aside), null, .85),
-      this.wait(.4).then(arms),
+      this.stepTo(a, mid.clone().addScaledVector(dir, -gap / 2).addScaledVector(leftA, aside), null, 1.05),
+      this.stepTo(b, mid.clone().addScaledVector(dir, gap / 2).addScaledVector(leftA, -aside), null, 1.05),
+      this.wait(.5).then(() => {
+        for (const [me, other] of [[a, b], [b, a]]) {
+          me.lean = .17; me.leanSide = .1;
+          me.look = () => other.group.localToWorld(new V(-.3, other.H * .8, -.6));                 // past their shoulder, a little down
+          me.headRest = me.H > other.H + .05 ? { roll: .2, pitch: .1 } : { roll: .28, pitch: 0 };   // the head laid against theirs, over the shoulder
+        }
+        return this.tween(.85, k => { wrap = k; });
+      }),
     ]);
     t0 = this.time;
+    for (const p of [a, b]) { p.handPose.R = p.handPose.L = 'rest'; p.eyesShut = true; }
     this.audio.pat?.();
     await this.wait(s.seconds ?? 2.0);
 
-    // let go, look at each other, step back
-    for (const p of [a, b]) { p.release('R'); p.release('L'); p.lean = 0; }
+    // the arms open, they look at each other, and step back
+    a.touching = b.touching = null;
+    for (const p of [a, b]) { p.eyesShut = false; p.headRest = null; p.lean = 0; p.leanSide = 0; }
     a.look = () => b.focus(); b.look = () => a.focus();
-    await this.wait(.35);
     const back = s.after ?? pa0.distanceTo(pb0);
     await Promise.all([
-      this.stepTo(a, mid.clone().addScaledVector(dir, -back / 2), null, .9),
-      this.stepTo(b, mid.clone().addScaledVector(dir, back / 2), null, .9),
+      this.tween(.7, k => { wrap = 1 - k; }).then(() => { for (const p of [a, b]) { p.release('R'); p.release('L'); } }),
+      this.wait(.4).then(() => Promise.all([
+        this.stepTo(a, mid.clone().addScaledVector(dir, -back / 2), null, 1),
+        this.stepTo(b, mid.clone().addScaledVector(dir, back / 2), null, 1),
+      ])),
     ]);
   }
 
@@ -1288,8 +1484,13 @@ export class Director {
     for (let i = 0; i < tries; i++) {
       await this.do_say({ who: s.who, text: i === 0 ? s.text : (s.retryText || s.text), face: 'you',
         label: i === 0 ? s.label : null, gesture: i === 0 ? s.gesture : s.retryGesture, after: .1 });
-      const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
+      let heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
       this.lastHeard = heard;
+      if (s.group && heard.text) {                                       // people who think: they work out what was meant, and answer questions
+        const r = await this.talkOver(s, i === 0 ? s.text : (s.retryText || s.text), heard);
+        if (r.branch) return this.run(r.branch.steps);
+        heard = r.heard;                                                 // (no AI: go on with the word list)
+      }
       const hit = this.matchInfo(heard, s.branches), branch = hit?.branch;
       this.ui.heard(hit ? hit.fixed : heard.text, !!branch);
       if (branch) { await this.wait(.6); return this.run(branch.steps); }
@@ -1367,6 +1568,47 @@ export class Director {
     // "\p{L}+" stands for "any words at all" (just a name): tried last, and a plain greeting or yes/no isn't one
     const any = Object.values(branches).find(b => b.match.includes('\\p{L}+')), said = fold(heard.text || '');
     if (any && /\p{L}/u.test(said) && !/^(hola|hello|hi|hey|bonjour|salut|si|yes|no|oui|non|bien|gracias|merci|thanks|eh|um|uh)$/.test(said)) return { branch: any, fixed: heard.text };
+    return null;
+  }
+
+  // A question at a table of people who share one mind (scene "agents".<s.group>, see tools/server.mjs). Whoever it suits
+  // answers; the learner may ask things back, up to s.maxTurns (default 4) times, before the lesson goes on.
+  // Returns { branch } to go on with, or { heard } to compare with the word list when the AI isn't there.
+  async talkOver(s, asked, heard) {
+    const m = this.table ||= { history: [], notes: {} };                 // what was said, and what each person remembers of the learner
+    const say = (who, text) => m.history.push({ who, text });
+    const choices = Object.fromEntries(Object.entries(s.branches).map(([k, b]) => [k, b.means || b.match.slice(0, 4).join(', ')]));
+    say(s.who, asked);
+    for (let turn = 1; turn <= (s.maxTurns || 4); turn++) {
+      const a = this.actors[s.who];
+      this.ui.heard(heard.text, true);
+      this.ui.bubble(a, '…');
+      const r = await this.thinkGroup({ group: s.group, ask: { who: s.who, text: asked, choices }, history: m.history, notes: m.notes, heard });
+      this.ui.hideBubble(a, 0);
+      if (!r) return { heard };
+      say('you', heard.text);
+      if (r.remember && this.actors[r.remember.who]) { const n = m.notes[r.remember.who] ||= []; n.push(r.remember.note); if (n.length > 6) n.shift(); }
+      const branch = s.branches[r.choice];
+      if (r.say && this.actors[r.who]) {
+        await this.do_say({ who: r.who, text: r.say, face: 'you', gesture: r.gesture === 'none' ? null : r.gesture, after: .15 });
+        say(r.who, r.say);
+      }
+      if (branch) return { branch };
+      if (turn === (s.maxTurns || 4)) break;
+      heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8 });
+      this.lastHeard = heard;
+      if (!heard.text) return { heard };                                 // gone quiet: the easier second try comes next
+    }
+    return { branch: s.branches[s.fallback] };
+  }
+  async thinkGroup(body) {
+    if (this.noMind) return null;                                        // found missing earlier in this scene: don't make them wait again
+    try {
+      const r = await fetch('/api/family', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ scene: this.sceneName, ...body }) });
+      if (r.ok) return await r.json();
+      if (r.status === 503 || r.status === 404) this.noMind = true;
+      console.info('AI unavailable:', (await r.json().catch(() => ({}))).reason || r.status);
+    } catch (e) { console.info('AI unavailable:', e.message); }
     return null;
   }
 

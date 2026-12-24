@@ -7,6 +7,8 @@
   "handGrazeSeconds": 0.3,
   "bumpCm": 5,
   "missCm": 2.0,
+  "hugInsideCm": 3.0,
+  "palmGapCm": 1.0,
   "backDeg": 20,
   "runTimeoutSeconds": 120,
   "avoid": { "es": [{ "phrase": "qué tal", "use": "¿Cómo estás?" }] }

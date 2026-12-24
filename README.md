@@ -30,6 +30,10 @@ Characters in a `converse` step think with Claude (`claude-opus-5-5`) through th
 situation, the goals of the exchange, and how to close it. They answer with a line, a gesture,
 and (for the developer) the recast they used; the server console prints each line.
 
+The family in the breakfast scene shares one model (`claude-sonnet-5-6`, one call per turn): the scene's `agents.familia` holds
+what is around them and a short memory for each person, and they remember what you tell them during the scene. A question with
+`"group": "familia"` lets anyone at the table answer; each branch's `means` tells them what that answer stands for.
+
 To turn them on, sign in once with Anthropic's CLI (`brew install anthropics/tap/ant`, then
 `ant auth login`), or put `ANTHROPIC_API_KEY=...` in a `.env` file (it is never committed).
 Without either, the scene still works with its scripted lines.
@@ -44,11 +48,15 @@ http://localhost:5173 in Chrome. Allow the microphone. Needs Node.js.
 The characters fall back to the browser's built-in voices, which sound robotic. To use ElevenLabs:
 
 ```bash
-cp .env.example .env            # then paste your key after ELEVENLABS_API_KEY=
-node tools/make_voices.mjs      # renders every line into audio/apple/ (re-runs only render new lines)
+cp -n .env.example .env                    # then paste your key after ELEVENLABS_API_KEY=
+node tools/make_voices.mjs desayuno --dry  # how many lines are missing, and how many characters they use
+node tools/make_voices.mjs desayuno hola   # record them into audio/<scene>/ (only new or changed lines)
 ```
 
-Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = Rachel, Leo = Adam). Swap in any voice id from your ElevenLabs library.
+Lines that can't be recorded ahead (AI replies, the learner's name) are spoken live through the local server
+(`POST /api/voice`) and kept in `audio/live/`. The key stays on the server; the browser never sees it.
+
+Each character's voice is the `"eleven"` voice id in its scene file; `"speed"` (0.7 to 1.2, normally 0.9) makes one slower or faster. Swap in any voice id from your ElevenLabs library. For a line that needs acting, add `"tone": "gasps, panicked, in a hurry"` to its `say` step and record again.
 
 ## How it's built
 
@@ -64,6 +72,7 @@ Each character's voice is the `"eleven"` voice id in `scenes/apple.json` (Mia = 
 | `src/actors.js` | Shared actor base, the squirrel, apples. |
 | `src/voice.js` | Character speech, speech recognition, and recording the learner. |
 | `src/audio.js` | Synthesized sounds: forest wind and birds, city traffic, knocks, a door creak. |
+| `audio/music/home.m4a` | Home page music: the piano version of "Morning Sky" (CC0) from [OpenGameArt](https://opengameart.org/node/179462). |
 | `logos/` | Logo concepts. Open `logos/index.html`. |
 | `vendor/three.module.js` | Three.js r160. No build step and no npm install. |
 

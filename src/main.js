@@ -96,10 +96,24 @@ if (autoAnswers) {
   ui.typeAnswer = () => new Promise(r => setTimeout(() => r(queue.shift() || ''), 500));
 }
 
+// Light music on the home page only; it fades out as a scene begins. Browsers allow sound only after
+// the first click or key press on the page, so it starts then if it can't start at once.
+const music = new Audio('./audio/music/home.m4a'); music.loop = true; music.volume = .22;
+let atHome = !autoAnswers;
+const playMusic = () => { if (atHome) music.play().catch(() => {}); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, playMusic, { once: true });
+playMusic();
+function endMusic() {
+  atHome = false;
+  const v = music.volume, t0 = performance.now();
+  const id = setInterval(() => { const k = (performance.now() - t0) / 1200; music.volume = Math.max(0, v * (1 - k)); if (k >= 1) { clearInterval(id); music.pause(); } }, 40);
+}
+
 async function start(name) {
   audio.start();                       // must happen inside the click, before any await
   await loadScene(name);
   if (current?.name !== name) { loading = null; await loadScene(name); }   // a hover preview replaced it
+  endMusic();
   audio.setKind(current.world.ambience || 'forest');
   if (autoAnswers) voice.mode = 'type';   // test run: no microphone
   else await voice.init();

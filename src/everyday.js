@@ -88,7 +88,7 @@ export class Everyday extends Rigged {
   constructor(o, src, clips) {
     super(new THREE.Group());
     this.name = o.name;
-    this.voice = o.voice || {};
+    this.voice = o.voice || {}; this.eleven = o.eleven;
     this.color = o.color || '#555';
     this.initRig();
     const sex = o.avatar.startsWith('Female') ? 'f' : 'm';
@@ -129,18 +129,24 @@ export class Everyday extends Rigged {
       const rs = this.rootScale;
       return makeClip(name, { ...d, tracks: d.tracks.map(t => t.n === 'Bip01.position' ? { ...t, v: t.v.map(x => x * rs) } : t) });
     };
-    this.actions = {};
+    // Hips and legs are always driven by standing, walking or running; a gesture (wave, nod...) only moves the
+    // upper body. Otherwise someone who sets off while waving would glide along on the wave's still legs.
+    const LEGS = /^Bip01\.|Pelvis|Spine\.|Thigh|Calf|Foot|Toe/;      // (the thighs hang from the lowest spine bone)
+    const part = (c, legs) => new THREE.AnimationClip(c.name + (legs ? '_legs' : ''), c.duration, c.tracks.filter(t => LEGS.test(t.name) === legs));
+    this.actions = {}; this.legActions = {};
     for (const [k, n] of Object.entries(CLIPS)) {
       const c = clip(n); if (!c) continue;
-      const a = this.mixer.clipAction(c);
-      a.play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0);
-      a.time = Math.random() * c.duration;
-      this.actions[k] = a;
+      const at = Math.random() * c.duration;
+      for (const [set, legs] of [[this.actions, false], [this.legActions, true]]) {
+        const a = this.mixer.clipAction(part(c, legs));
+        a.play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0); a.time = at;
+        set[k] = a;
+      }
     }
     this.gestureActions = {};
     for (const [k, n] of Object.entries(GESTURE_CLIPS)) {
       const c = clip(n); if (!c) continue;
-      const a = this.mixer.clipAction(c);
+      const a = this.mixer.clipAction(part(c, false));
       a.setLoop(THREE.LoopOnce); a.clampWhenFinished = false;
       this.gestureActions[k] = a;
     }
@@ -203,7 +209,8 @@ export class Everyday extends Rigged {
     const wp = bone => bone.getWorldPosition(new THREE.Vector3());
     this.len = { a: wp(b.upperarm_r).distanceTo(wp(b.lowerarm_r)), b: wp(b.lowerarm_r).distanceTo(wp(b.hand_r)) };
     const box = new THREE.Box3().setFromObject(model);
-    model.position.y = -box.min.y;
+    model.position.y = this.baseY = -box.min.y;
+    this.leg = { a: wp(b.thigh_l).distanceTo(wp(b.calf_l)), b: wp(b.calf_l).distanceTo(wp(b.foot_l)) };
     this.H = wp(b.Head).y - box.min.y + .12;
     this.eyeHeight = wp(b.Head).y - box.min.y + .09;
 
@@ -222,6 +229,8 @@ export class Everyday extends Rigged {
     this.blinkAt = 1 + Math.random() * 3; this.blink = 0;
     this.jawOpen = 0;
     this.mixer.update(0);
+    this.group.updateMatrixWorld(true);
+    this.standFeet = this.feetNow();      // (the body still stands at the origin, facing +z)
   }
 
   material(m, o) {
@@ -247,11 +256,12 @@ export class Everyday extends Rigged {
   // rest: { L, R } points on the table where the palms lie when the hands have nothing to do
   sit(on = true, rest = null) {
     this.seated = on;
-    this.restHands = on && rest ? Object.fromEntries(['L', 'R'].map(side => [side, () => {
-      // the arm aims the hand anchor, which is well below a palm-down hand: aim so the palm itself lies on the spot
-      const hand = this.bones[`hand_${side.toLowerCase()}`], cm = hand.getWorldScale(new THREE.Vector3()).x;
-      return rest[side].clone().add(new THREE.Vector3(0, REST_H * cm, 0)).add(new THREE.Vector3(0, this[`hand${side}`].position.y * cm, 0).applyQuaternion(this.gripQ[side]));
-    }])) : null;
+    this.restHands = on && rest ? Object.fromEntries(['L', 'R'].map(side => [side, () => this.palmOn(side, rest[side])])) : null;
+  }
+  // The arm aims the hand anchor, which is well below a palm-down hand: where to aim so the palm itself lies on a spot.
+  palmOn(side, spot) {
+    const hand = this.bones[`hand_${side.toLowerCase()}`], cm = hand.getWorldScale(new THREE.Vector3()).x;
+    return spot.clone().add(new THREE.Vector3(0, REST_H * cm, 0)).add(new THREE.Vector3(0, this[`hand${side}`].position.y * cm, 0).applyQuaternion(this.gripQ[side]));
   }
 
   // A smile for a while (amount 0..1), or a laugh: a broad smile, squinting eyes, the jaw bouncing.
@@ -363,18 +373,21 @@ export class Everyday extends Rigged {
     const stride = clamp(this.speed / .7, 0, 1);      // slowing to a stop, the steps shrink into standing
     const goal = { idle: walking ? 1 - (running ? 1 : stride) : (this.talking ? .1 : 1), walk: walking && !running ? stride : 0, run: running ? 1 : 0, talk: !walking && this.talking ? .9 : 0 };
     for (const k in goal) spring(this.weights, k, goal[k], dt, 7);
-    spring(this, 'seatW', this.seated && this.sitActs.idle ? 1 : 0, dt, 6);
-    const rest = (1 - this.gW * .97) * (1 - (this.crouchW || 0)) * (1 - this.seatW);
+    if (this.rise) { const k = clamp((this.rise.k - .2) / .8, 0, 1); this.seatW = 1 - k * k * (3 - 2 * k); this.seatWV = 0; }
+    else spring(this, 'seatW', this.seated && this.sitActs.idle ? 1 : 0, dt, 6);
+    const stand = (1 - (this.crouchW || 0)) * (1 - this.seatW), rest = (1 - this.gW * .97) * stand;
     this.sitActs.idle?.setEffectiveWeight(this.seatW * (1 - this.gW * .97));
-    const set = (k, w) => this.actions[k]?.setEffectiveWeight(w * rest);
+    const set = (k, w) => { this.actions[k]?.setEffectiveWeight(w * rest); this.legActions[k]?.setEffectiveWeight(w * stand); };
     set('idle', this.idleKey === 'idle' ? this.weights.idle : 0);
     set('idle2', this.idleKey === 'idle2' ? this.weights.idle : 0);
     set('walk', this.weights.walk);
     set('run', this.weights.run);
     set('talk', this.weights.talk);
     // walkBack: stepping backwards (still facing the same way) plays the walk in reverse
-    if (this.actions.walk) this.actions.walk.timeScale = (walking ? clamp(this.speed / 1.3, .6, 1.8) : 1) * (this.walkBack ? -1 : 1);
-    if (this.actions.run) this.actions.run.timeScale = clamp(this.speed / 3.4, .75, 1.3);
+    for (const A of [this.actions, this.legActions]) {
+      if (A.walk) A.walk.timeScale = (walking ? clamp(this.speed / 1.3, .6, 1.8) : 1) * (this.walkBack ? -1 : 1);
+      if (A.run) A.run.timeScale = clamp(this.speed / 2.8, .8, 1.5);
+    }
     // Every frame we bend bones on top of the animation (head look, arm reach, wrists, fingers,
     // lean, stance). The mixer only rewrites a bone when its animated value changed since last
     // frame, and these clips are 15 fps: on the frames in between our previous bend would stay on
@@ -407,14 +420,14 @@ export class Everyday extends Rigged {
     // Sitting, a back never tips more than about 14 degrees past upright, however far the reach. (Some of the
     // filmed sitting poses lean back in the chair, so what counts is the back's real angle, not what is added.)
     let most = 9, up = 0;
-    if (this.seated && this.bones.neck_01) {
+    if (this.seated && !this.rise && this.bones.neck_01) {
       const g = this.group, n = g.worldToLocal(this.bones.neck_01.getWorldPosition(new THREE.Vector3())).sub(g.worldToLocal(this.bones.pelvis.getWorldPosition(new THREE.Vector3())));
       const tilt = Math.atan2(n.z, n.y);
       most = clamp((.25 - tilt) / .7, 0, .55);          // (bent at the waist, only about .7 of it shows in the whole back)
       if (this.ik.R && this.lean > .03) up = clamp(-tilt / .7, 0, .35);
     }
     // someone sitting back in the chair sits up before they reach for something
-    this.leanCur ||= 0; spring(this, 'leanCur', Math.min(Math.max((this.lean || 0) + up, this.seated ? this.seatLean || 0 : 0) + this.reachF, most), dt, 6);
+    this.leanCur ||= 0; spring(this, 'leanCur', Math.min(Math.max((this.lean || 0) + up + (this.rise ? .5 * Math.sin(Math.PI * clamp(this.rise.k / .85, 0, 1)) : 0), this.seated ? this.seatLean || 0 : 0) + this.reachF, most), dt, 6);
     this.leanSideCur ||= 0; spring(this, 'leanSideCur', (this.leanSide || 0) + this.reachS, dt, 6);
     if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002) && this.bones.spine_01) {
       const sp = this.bones.spine_01;
@@ -425,7 +438,77 @@ export class Everyday extends Rigged {
       _qb.premultiply(_qc.setFromAxisAngle(_a.set(0, 0, 1).applyQuaternion(this.group.quaternion), -this.leanSideCur));
       sp.quaternion.premultiply(_qc.copy(_qa).invert().multiply(_qb).multiply(_qa));
     }
+    if (this.model.position.y !== this.baseY) this.model.position.y = this.baseY;
     this.model.updateMatrixWorld(true);
+    if (this.steps || this.rise) this.updateLegs();
+  }
+
+  // ---- feet on the ground
+  // A step or two to a place close by (into a hug, back again, along a table): each foot is lifted, moved and
+  // put down in turn, and stays where it is while the other one moves. The director moves the body and sets
+  // steps.k (0..1). A little further than this and people walk (walkTo).
+  startSteps(from, to) {
+    const move = to.clone().sub(from).setY(0), dist = move.length(), yaw = this.group.rotation.y;
+    const side = move.x * Math.cos(yaw) - move.z * Math.sin(yaw);        // how much of it is toward their own left
+    const across = Math.abs(side) > .7 * dist, lead = across ? (side > 0 ? 'l' : 'r') : (this.lastLead = this.lastLead === 'r' ? 'l' : 'r'), other = lead === 'l' ? 'r' : 'l';
+    const pairs = Math.max(1, Math.ceil(dist / (across ? .42 : .75) - .05)), moves = [];
+    // sideways: step, together, step, together. Forward or back: one foot past the other, the last one closes up
+    if (across || pairs === 1) for (let i = 1; i <= pairs; i++) moves.push([lead, i / pairs], [other, i / pairs]);
+    else { const n = pairs * 2 - 1; for (let i = 0; i < n; i++) moves.push([i % 2 ? other : lead, (i + 1) / n]); moves.push([n % 2 ? other : lead, 1]); }
+    this.steps = { from: from.clone(), to: to.clone(), yaw, k: 0, moves, lift: Math.min(.07, .03 + dist * .06) };
+    return moves.length;
+  }
+  footAt(s, k) {                                                          // where along the way a foot is, and how high
+    const { moves, lift } = this.steps, n = moves.length; let at = 0, up = 0;
+    moves.forEach(([foot, to], i) => {
+      if (foot !== s) return;
+      const u = clamp((k * n - i) / .92, 0, 1), e = u * u * (3 - 2 * u);
+      if (u > 0) { up = Math.sin(Math.PI * u) * lift; at += (to - at) * e; }
+    });
+    return { at, up };
+  }
+  updateLegs() {
+    const g = this.group, st = this.steps, ri = this.rise, V = THREE.Vector3, Q = THREE.Quaternion, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    const k = (st || ri).k, soft = ease(Math.min(k, 1 - k) / .15), goal = {};
+    for (const s of ['l', 'r']) {
+      const foot = this.bones[`foot_${s}`], p = g.worldToLocal(foot.getWorldPosition(new V())), q = g.getWorldQuaternion(new Q()).invert().multiply(foot.getWorldQuaternion(new Q()));
+      if (st) {
+        const f = this.footAt(s, k), y1 = this.targetYaw ?? st.yaw, dy = Math.atan2(Math.sin(y1 - st.yaw), Math.cos(y1 - st.yaw)), up = new V(0, 1, 0);
+        const a = p.clone().applyAxisAngle(up, st.yaw).add(st.from), b = p.clone().applyAxisAngle(up, st.yaw + dy).add(st.to);
+        goal[s] = { p: a.lerp(b, f.at).add(new V(0, f.up, 0)), q: new Q().setFromAxisAngle(up, st.yaw + dy * f.at).multiply(q), w: 1 };
+      } else {
+        // getting up (rise.k 0 -> 1) or sitting down (1 -> 0): the feet come in under the knees, one after the other, then stay
+        const u = ease((k - (s === 'l' ? .02 : .14)) / .26), A = ri.sit[s], B = ri.stand[s];
+        goal[s] = { p: A.p.clone().lerp(B.p, u).add(new V(0, Math.sin(Math.PI * u) * .04, 0)), q: A.q.clone().slerp(B.q, u), w: ease(Math.min(k / .06, (1 - k) / .14)) };
+      }
+    }
+    // hips low enough for both feet to reach the ground
+    let need = 0;
+    for (const s of ['l', 'r']) {
+      const h = this.bones[`thigh_${s}`].getWorldPosition(new V()), T = goal[s].p, far = Math.hypot(h.x - T.x, h.z - T.z), L = (this.leg.a + this.leg.b) * .985;
+      need = Math.max(need, h.y - T.y - Math.sqrt(Math.max(.01, L * L - far * far)));
+    }
+    this.model.position.y = this.baseY - need * soft;
+    this.model.updateMatrixWorld(true);
+    for (const s of ['l', 'r']) this.solveLeg(s, goal[s], soft);
+  }
+  solveLeg(s, { p: T, q, w }, soft) {
+    const V = THREE.Vector3, b = this.bones, th = b[`thigh_${s}`], ca = b[`calf_${s}`], ft = b[`foot_${s}`], { a, b: l } = this.leg;
+    const H = th.getWorldPosition(new V()), K = ca.getWorldPosition(new V()), to = T.clone().sub(H), d = clamp(to.length(), Math.abs(a - l) + .01, (a + l) * .999), dir = to.normalize();
+    // the knee keeps bending the way it does in the animation, and always forward
+    const n = K.sub(H); n.addScaledVector(dir, -n.dot(dir)).addScaledVector(new V(0, 0, 1).applyQuaternion(this.group.quaternion), .05 * soft + .004); n.addScaledVector(dir, -n.dot(dir)).normalize();
+    const cos = clamp((a * a + d * d - l * l) / (2 * a * d), -1, 1), knee = H.clone().addScaledVector(dir, a * cos).addScaledVector(n, a * Math.sqrt(1 - cos * cos));
+    this.aim(th, this.ax[`thigh_${s}`], knee.clone().sub(H), w);
+    this.aim(ca, this.ax[`calf_${s}`], H.clone().addScaledVector(dir, d).sub(ca.getWorldPosition(new V())), w);
+    const local = ca.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q);
+    ft.quaternion.slerp(local, w); ft.updateMatrixWorld(true);
+  }
+  // Where the feet are now, in the world.
+  feetNow() { return Object.fromEntries(['l', 'r'].map(s => [s, { p: this.bones[`foot_${s}`].getWorldPosition(new THREE.Vector3()), q: this.bones[`foot_${s}`].getWorldQuaternion(new THREE.Quaternion()) }])); }
+  // ... and where they would be standing at `at`, facing yaw.
+  feetStanding(at, yaw) {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    return Object.fromEntries(['l', 'r'].map(s => [s, { p: this.standFeet[s].p.clone().applyQuaternion(q).add(at), q: q.clone().multiply(this.standFeet[s].q) }]));
   }
 
   // Wrist and fingers. The wrist turns the palm toward this.palm[side]() (most of the roll goes
@@ -501,7 +584,7 @@ export class Everyday extends Rigged {
           if (this.axisW[side] > .001 && this.axisCur[side]) {
             const X = this.axisCur[side].clone().applyQuaternion(this.group.quaternion);
             const sq = F.clone().addScaledVector(X, -F.dot(X));
-            if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); F.lerp(sq, this.axisW[side] * Math.min(1, 1.0 / Math.max(an, 1e-3))).normalize(); }
+            if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); const mb = this.bendMax ||= { L: 1, R: 1 }; spring(mb, side, this.gripBend?.[side] ?? 1, dt, 9); F.lerp(sq, this.axisW[side] * Math.min(1, mb[side] / Math.max(an, 1e-3))).normalize(); }
           }
           const Py = Pp.clone().addScaledVector(F, -Pp.dot(F)).normalize();
           const Z = new THREE.Vector3().crossVectors(F, Py);
@@ -564,6 +647,43 @@ export class Everyday extends Rigged {
     spring(this.guard, side, need, dt, need > this.guard[side] ? 24 : 8);
   }
 
+  // The skin of one part of the body (vertices that hang mostly from its bones), as points in the world now.
+  skin(part) {
+    const re = { torso: /Spine|Pelvis/, palmR: /R_Hand$/ }[part], list = (this.skins ||= {})[part] ||= (() => {
+      const out = [];
+      this.group.traverse(m => {
+        if (!m.isSkinnedMesh) return;
+        const I = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight;
+        for (let i = 0; i < I.count; i++) { let k = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, k)) k = j; if (re.test(m.skeleton.bones[I.getComponent(i, k)].name)) out.push([m, i]); }
+      });
+      return out;
+    })();
+    return list.map(([m, i]) => m.localToWorld(m.getVertexPosition(i, new THREE.Vector3())));
+  }
+  // Their back and sides at a height h (m, standing), x metres to their left: a point on the skin that moves
+  // with the spine, so an arm can go round them and a hand lie on them even as they lean.
+  torsoSpots(spots) {
+    const P = this.skin('torso').map(p => this.group.worldToLocal(p)), bone = this.bones.neck_01.parent, q = this.group.quaternion;
+    return spots.map(({ x, h, side }) => {
+      const near = P.filter(p => Math.abs(p.y - h) < .04 && (side || Math.abs(p.x - x) < .04));
+      const at = side ? new THREE.Vector3(side * Math.max(...near.map(p => p.x * side)), h, near.reduce((s, p) => s + p.z, 0) / near.length) : new THREE.Vector3(x, h, Math.min(...near.map(p => p.z)));
+      const local = bone.worldToLocal(this.group.localToWorld(at));
+      return (dx = 0, dz = 0) => bone.localToWorld(local.clone()).add(new THREE.Vector3(dx, 0, dz).applyQuaternion(q));
+    });
+  }
+  // How deep (m) a point lies inside their torso: against the skin at that height, in that direction.
+  insideTorso(points, P = this.skin('torso')) {
+    const L = P.map(p => this.group.worldToLocal(p.clone()));
+    return points.map(w => {
+      const p = this.group.worldToLocal(w.clone()), ring = L.filter(q => Math.abs(q.y - p.y) < .04);
+      if (ring.length < 12) return 0;
+      const c = [0, 1].map(i => { const v = ring.map(q => i ? q.z : q.x); return (Math.min(...v) + Math.max(...v)) / 2; });
+      const an = Math.atan2(p.z - c[1], p.x - c[0]), r = Math.hypot(p.z - c[1], p.x - c[0]);
+      const edge = Math.max(0, ...ring.filter(q => { const d = Math.atan2(q.z - c[1], q.x - c[0]) - an; return Math.cos(d) > .95; }).map(q => Math.hypot(q.z - c[1], q.x - c[0])));
+      return edge - r;
+    });
+  }
+
   mouthWorld() { return this.bones.Head.localToWorld(this.mouthLocal.clone()); }
   lipsWorld() { return this.bones.Head.localToWorld(this.lipsLocal.clone()); }
 
@@ -575,12 +695,31 @@ export class Everyday extends Rigged {
     const anchor = this[`hand${side}`], wrist = this.bones[`hand_${side.toLowerCase()}`];
     const off = this.gripOff?.[side] || anchor.getWorldPosition(_c).sub(wrist.getWorldPosition(_d));
     super.solveArm(side, T.clone().sub(off), pole, w);
+    (this.aimed ||= {})[side] = { off: off.clone(), w };
   }
 
   // Face: the jaw moves while speaking and the eyes blink now and then.
   afterUpdate(dt, time) {
     this.updateHands(dt);
     const b = this.bones;
+    // The wrist has turned since the arm was aimed: aim again with the grip where it is now, the hand keeping
+    // its direction, or a hand that turns quickly trails behind what it holds.
+    for (const side of ['L', 'R']) {
+      const was = this.aimed?.[side], hand = b[`hand_${side.toLowerCase()}`];
+      if (!was) continue;
+      this.aimed[side] = null;
+      const off = this[`hand${side}`].getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3()));
+      if (!Number.isFinite(off.x + off.y + off.z) ) continue;
+      const q = hand.getWorldQuaternion(new THREE.Quaternion());
+      // (a small correction from where the arm is now, its elbow staying on the same side: solving afresh would
+      // count a half-released arm's guidance twice, and jerk it)
+      const S = b[`upperarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
+      const elbow = b[`lowerarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3()).sub(S).applyQuaternion(this.group.quaternion.clone().invert());
+      const to = hand.getWorldPosition(new THREE.Vector3()).addScaledVector(off.sub(was.off), -was.w);
+      super.solveArm(side, to, elbow, 1);
+      hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      hand.updateMatrixWorld(true);
+    }
     this.gripOff ||= { L: new THREE.Vector3(), R: new THREE.Vector3() };
     for (const side of ['L', 'R']) {
       const off = this[`hand${side}`].getWorldPosition(_c).sub(b[`hand_${side.toLowerCase()}`].getWorldPosition(_d));
@@ -599,7 +738,8 @@ export class Everyday extends Rigged {
     this.updateExpression(dt, time);
     this.blinkAt -= dt;
     if (this.blinkAt < 0) { this.blink = .15; this.blinkAt = 2 + Math.random() * 4; }
-    const k = this.blink > 0 ? Math.sin(clamp(1 - (this.blink -= dt) / .15, 0, 1) * Math.PI) : 0;
+    this.shutW ||= 0; spring(this, 'shutW', this.eyesShut ? 1 : 0, dt, 7);              // eyes closed for a while (a hug)
+    const k = Math.max(this.shutW, this.blink > 0 ? Math.sin(clamp(1 - (this.blink -= dt) / .15, 0, 1) * Math.PI) : 0);
     for (const s of ['l', 'r']) {
       const top = b[`lidTop_${s}`], bot = b[`lidBot_${s}`];
       if (top) top.position.copy(this.rest[`lidTop_${s}`].p).addScaledVector(LID_AXIS, k * LID_TOP);
@@ -647,11 +787,15 @@ const _qd = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THRE
 const REST_H = 2.6;   // cm from the table to the hand bone when the palm lies flat
 const HAND_POSES = {
   rest: { c: [[-.1, -.1, 0], [-.1, .1, .15], [-.15, .1, .15], [-.18, .08, .12], [-.36, .05, .08]], s: .35 },     // lying on the table
+  loose: { c: [[.05, .1, .05], [.2, .25, .12], [.24, .28, .14], [.28, .3, .15], [.32, .32, .16]], s: .2 },     // just let go of something
   open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },
   grip: { c: [[.35, .35, .25], [.75, .7, .45], [.8, .72, .45], [.85, .75, .45], [.9, .78, .45]], s: .25 },
   cup: { c: [[.2, .2, .1], [.35, .4, .25], [.35, .4, .25], [.4, .45, .25], [.45, .45, .25]], s: .1 },
   pinch: { c: [[.3, .35, .3], [.5, .55, .4], [.55, .6, .4], [.75, .8, .5], [.85, .85, .5]], s: .35 },     // holding a slice by its edge
   rim: { c: [[.55, .5, .3], [.06, .12, .1], [.07, .12, .1], [.09, .14, .1], [.12, .16, .1]], s: .1 },     // fingers over a plate's rim, thumb under
+  slice: { c: [[.5, .45, .3], [.12, .16, .1], [.13, .16, .1], [.16, .18, .1], [.22, .2, .1]], s: .1 },     // fingers over a slice of bread, thumb under
+  hook: { c: [[.25, .35, .3], [.6, 1.35, .8], [1.05, 1.5, .9], [1.2, 1.5, .9], [1.3, 1.5, .9]], s: .2 },     // index through a cup's handle, thumb on top, the rest curled below
+  hookOpen: { c: [[.0, .1, .1], [.55, 1.0, .2], [1.0, 1.4, .8], [1.15, 1.45, .8], [1.25, 1.45, .8]], s: 0 },     // about to
   glass: { c: [[.3, .25, .2], [.6, .6, .4], [.5, .6, .4], [.4, .55, .35], [.2, .45, .3]], s: .25 },     // round a tumbler
   stick: { c: [[.1, .3, .5], [.8, 1.1, .8], [.85, 1.15, .8], [.9, 1.15, .8], [.95, 1.2, .8]], s: .3 },     // a loose fist round a churro
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },

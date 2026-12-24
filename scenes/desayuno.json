@@ -6,20 +6,63 @@
   "level": "complete beginner who knows only greetings; this scene teaches food words and the verb comer",
   "camera": {"at": [1.5, 1.32, 0.05], "look": [-0.8, 0.8, 0]},
   "actors": {
-    "carmen": {"avatar": "Female_Adult_05", "type": "human", "build": "f", "seat": "madre", "at": [0, 0, 0],
+    "carmen": {"avatar": "Female_Adult_05", "eleven": "RgXx32WYOGrd7gFNifSf", "type": "human", "build": "f", "seat": "madre", "at": [0, 0, 0],
       "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.82}},
-    "antonio": {"avatar": "Male_Adult_05", "type": "human", "build": "m", "seat": "padre", "at": [0, 0, 0],
+    "antonio": {"avatar": "Male_Adult_05", "eleven": "ZCh4e9eZSUf41K4cmCEL", "type": "human", "build": "m", "seat": "padre", "at": [0, 0, 0],
       "voice": {"names": ["Jorge", "Rocko", "Reed"], "pitch": 0.9, "rate": 0.82}},
-    "diego": {"avatar": "Male_Child_01", "type": "human", "build": "m", "seat": "hijo", "at": [0, 0, 0],
+    "diego": {"avatar": "Male_Child_01", "eleven": "1tDEBGOo8EqEPApM49eJ", "type": "human", "build": "m", "seat": "hijo", "at": [0, 0, 0],
       "voice": {"names": ["Eddy", "Juan", "Reed"], "pitch": 1.3, "rate": 0.88}}
+  },
+  "agents": {
+    "familia": {
+      "situation": "Sunday breakfast at the García family's home, number 12, Calle de las Flores, Madrid. A young foreign student is staying with them: the learner, who arrived yesterday and sits at the head of the table with an empty plate and a glass of orange juice. Everybody uses tú and Spain Spanish.",
+      "around": [
+        "On the table: a plate of churros to share, hot chocolate in mugs, toast with tomato and olive oil (tostada con tomate), black coffee, orange juice in glasses and a jug, a basket of bread, salt, and sugar in a blue pot.",
+        "The churros and chocolate are sweet; the coffee and chocolate are hot; the juice is cold; Carmen's toast is far too salty today.",
+        "The kitchen has green cupboards, blue and white tiles, a stove with a coffee pot (cafetera) and a bowl of oranges.",
+        "On the wall: a picture of mountains and the sun. A window looks onto a sunny street with flowers on the balconies."
+      ],
+      "people": {
+        "carmen": {
+          "name": "Carmen",
+          "persona": "The mother, warm and chatty. Looks after everyone and always offers more food.",
+          "memory": [
+            "She made the toast and put too much salt on it; the family teases her about her salt.",
+            "She likes tomato, olive oil and talking to the neighbours.",
+            "She is a nurse (enfermera).",
+            "Her mother, la abuela Rosa, lives in Sevilla."
+          ]
+        },
+        "antonio": {
+          "name": "Antonio",
+          "persona": "The father, calm, with a dry sense of humour. A man of few words.",
+          "memory": [
+            "He made the coffee and drinks it black, no sugar.",
+            "He bought the churros this morning at the churrería on the corner.",
+            "He is a bus driver (conductor de autobús).",
+            "He painted the picture on the wall himself, and is quietly proud of it."
+          ]
+        },
+        "diego": {
+          "name": "Diego",
+          "persona": "The son, ten years old, lively and curious. Speaks in very short, simple sentences.",
+          "memory": [
+            "He loves churros, chocolate and football; he does not like coffee.",
+            "He goes to school nearby; his best friend is called Pablo.",
+            "He wants a dog, but his mother says no.",
+            "He squeezed the oranges for the juice."
+          ]
+        }
+      }
+    }
   },
   "steps": [
     {"do": "wait", "seconds": 1.2},
     {"do": "say", "who": "carmen", "text": "¡Buenos días! ☀️", "face": "you", "gesture": "wave", "label": {"target": "carmen", "word": "buenos días ☀️", "seconds": 3}},
     {"do": "say", "who": "antonio", "text": "Buenos días.", "face": "you", "gesture": "nod"},
-    {"do": "ask", "who": "diego", "gesture": "wave", "text": "¡Buenos días! 👋", "retryText": "¿Buenos días? ☀️", "label": {"target": "diego", "word": "buenos días ☀️", "seconds": 3}, "retries": 1, "record": "you saying buenos días",
+    {"do": "ask", "group": "familia", "who": "diego", "gesture": "wave", "text": "¡Buenos días! 👋", "retryText": "¿Buenos días? ☀️", "label": {"target": "diego", "word": "buenos días ☀️", "seconds": 3}, "retries": 1, "record": "you saying buenos días",
       "branches": {
-        "hello": {"match": ["buenos", "días", "buen", "día", "hola", "bueno"], "steps": [
+        "hello": {"means": "they greet back, in any way", "match": ["buenos", "días", "buen", "día", "hola", "bueno"], "steps": [
           {"do": "say", "who": "carmen", "text": "¡Muy bien! 😊", "face": "you", "gesture": "nod"}
         ]}
       }, "fallback": "hello"},
@@ -39,60 +82,61 @@
       {"do": "say", "who": "antonio", "text": "¡Ja, ja! ¡Mucha sal! 🧂", "face": "carmen", "gesture": "laugh", "label": {"target": "sal", "word": "la sal 🧂", "seconds": 3}}
     ]},
     {"do": "part", "people": ["carmen", "antonio", "diego"], "steps": [
-      {"do": "drink", "who": "antonio", "object": "cafe", "hot": true, "sips": 2},
-      {"do": "say", "who": "antonio", "text": "¡Ay! El café ☕ está muy caliente 🔥.", "face": "carmen", "label": {"target": "cafe", "word": "caliente 🔥", "seconds": 3.5}},
+      {"do": "drink", "who": "antonio", "object": "cafe", "hot": true, "sips": 1, "steps": [
+        {"do": "say", "who": "antonio", "text": "¡Ay! El café ☕ está muy caliente 🔥.", "tone": "gasps, startled, just burnt his tongue, surprised it is so hot", "smile": 0, "face": "carmen", "label": {"target": "cafe", "word": "caliente 🔥", "seconds": 3.5}}]},
       {"do": "drink", "who": "diego", "object": "zumo"},
       {"do": "say", "who": "diego", "text": "Y el zumo 🍊 está frío 🧊. ¡Qué rico! 😋", "face": "antonio", "label": {"target": "zumo", "word": "frío 🧊", "seconds": 3.5}}
     ]},
-    {"do": "ask", "who": "carmen", "text": "Y tú, ¿qué comes? 🙂", "retryText": "¿Churros con chocolate 🍫 o tostada con tomate 🍅?", "label": {"target": "carmen", "word": "¿qué comes? 🍽️", "seconds": 4}, "retries": 1, "record": "what you eat",
+    {"do": "part", "people": ["carmen", "antonio", "diego"], "steps": [
+    {"do": "ask", "group": "familia", "who": "carmen", "text": "Y tú, ¿qué comes? 🙂", "retryText": "¿Churros con chocolate 🍫 o tostada con tomate 🍅?", "label": {"target": "carmen", "word": "¿qué comes? 🍽️", "seconds": 4}, "retries": 1, "record": "what you eat",
       "branches": {
-        "churros": {"match": ["churro", "churros", "chocolate", "dulce", "dulces"], "steps": [
+        "churros": {"means": "they want churros (or chocolate to dip them in, or something sweet)", "match": ["churro", "churros", "chocolate", "dulce", "dulces"], "steps": [
           {"do": "say", "who": "diego", "text": "¡Churros con chocolate! 😋", "face": "you", "gesture": "thumbsUp"},
           {"do": "pass", "who": "antonio", "object": "churro2"},
           {"do": "say", "who": "antonio", "text": "¡Toma! Un churro para ti.", "face": "you", "label": {"target": "churro2", "word": "un churro 👇", "seconds": 3}},
-          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.24, 0.36]},
+          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.62, 0.21]},
           {"do": "say", "who": "carmen", "text": "Y el chocolate 🍫. ¡Moja el churro!", "face": "you", "gesture": "nod", "label": {"target": "chocolate2", "word": "el chocolate 🍫", "seconds": 3.5}},
-          {"do": "youTaste", "object": "churro2", "dip": "chocolate2", "bites": 2, "plate": [0.6, 0]}
+          {"do": "youTaste", "object": "churro2", "dip": "chocolate2", "bites": 2}
         ]},
-        "tostada": {"match": ["tostada", "tostadas", "tomate", "pan", "toast", "bread"], "steps": [
+        "tostada": {"means": "they want toast with tomato (or something not sweet)", "match": ["tostada", "tostadas", "tomate", "pan", "toast", "bread"], "steps": [
           {"do": "say", "who": "carmen", "text": "¿Una tostada con tomate 🍅? ¡Muy bien!", "face": "you", "gesture": "nod"},
-          {"do": "pass", "who": "carmen", "object": "platito", "carry": ["tostada2"], "place": [0.3, 0.27]},
+          {"do": "pass", "who": "carmen", "object": "platito", "carry": ["tostada2"], "place": [0.7, 0.32]},
           {"do": "say", "who": "carmen", "text": "Toma. ¡Sin mucha sal! 🧂", "face": "you", "gesture": "laugh", "label": {"target": "tostada2", "word": "una tostada 🍞", "seconds": 3.5}},
-          {"do": "youTaste", "object": "tostada2", "bites": 2, "plate": [0.6, 0]}
+          {"do": "youTaste", "object": "tostada2", "bites": 2}
         ]}
       }, "fallback": "churros"},
 
-    {"do": "ask", "who": "antonio", "text": "¿Y qué bebes? 🥤", "retryText": "¿Zumo 🍊, café ☕ o chocolate 🍫?", "label": {"target": "antonio", "word": "¿qué bebes? 🥤", "seconds": 4}, "retries": 1, "record": "what you drink",
+    {"do": "ask", "group": "familia", "who": "antonio", "text": "¿Y qué bebes? 🥤", "retryText": "¿Zumo 🍊, café ☕ o chocolate 🍫?", "label": {"target": "antonio", "word": "¿qué bebes? 🥤", "seconds": 4}, "retries": 1, "record": "what you drink",
       "branches": {
-        "zumo": {"match": ["zumo", "naranja", "bebo", "juice", "orange"], "steps": [
+        "zumo": {"means": "they want orange juice (or something cold)", "match": ["zumo", "naranja", "bebo", "juice", "orange"], "steps": [
           {"do": "say", "who": "diego", "text": "¡Zumo de naranja 🍊! Está frío 🧊.", "face": "you", "gesture": "thumbsUp", "label": {"target": "zumo2", "word": "el zumo 🍊", "seconds": 3.5}},
           {"do": "youDrink", "object": "zumo2", "sips": 2}
         ]},
-        "cafe": {"match": ["café", "coffee", "cafecito"], "steps": [
+        "cafe": {"means": "they want coffee", "match": ["café", "coffee", "cafecito"], "steps": [
           {"do": "say", "who": "antonio", "text": "¿Café? ¡Muy bien! ☕", "face": "you", "gesture": "nod"},
           {"do": "pass", "who": "antonio", "object": "cafe2", "place": [0.45, -0.24]},
           {"do": "say", "who": "antonio", "text": "¡Cuidado! Está muy caliente 🔥.", "face": "you", "gesture": "palmNo", "label": {"target": "cafe2", "word": "caliente 🔥", "seconds": 3.5}},
           {"do": "youDrink", "object": "cafe2", "hot": true, "sips": 2}
         ]},
-        "chocolate": {"match": ["chocolate", "cacao", "chocolatito"], "steps": [
+        "chocolate": {"means": "they want hot chocolate", "match": ["chocolate", "cacao", "chocolatito"], "steps": [
           {"do": "say", "who": "carmen", "text": "¿Chocolate? ¡Qué rico! 🍫", "face": "you", "gesture": "nod"},
-          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.24, 0.36]},
+          {"do": "pass", "who": "carmen", "object": "chocolate2", "place": [0.62, 0.21]},
           {"do": "say", "who": "diego", "text": "¡Está caliente 🔥, pero muy rico! 😋", "face": "you", "label": {"target": "chocolate2", "word": "el chocolate 🍫", "seconds": 3.5}},
           {"do": "youDrink", "object": "chocolate2", "hot": true, "sips": 2}
         ]}
       }, "fallback": "zumo"},
 
-    {"do": "ask", "who": "carmen", "text": "¿Está rico? 😋", "retryText": "¿Rico 😋? ¿Sí o no?", "label": {"target": "carmen", "word": "rico 😋", "seconds": 4}, "retries": 1, "record": "you saying rico",
+    {"do": "ask", "group": "familia", "who": "carmen", "text": "¿Está rico? 😋", "retryText": "¿Rico 😋? ¿Sí o no?", "label": {"target": "carmen", "word": "rico 😋", "seconds": 4}, "retries": 1, "record": "you saying rico",
       "branches": {
-        "yes": {"match": ["sí", "rico", "rica", "mmm", "bueno", "buena", "delicioso", "yes", "muy"], "steps": [
+        "yes": {"means": "they like it, it is good", "match": ["sí", "rico", "rica", "mmm", "bueno", "buena", "delicioso", "yes", "muy"], "steps": [
           {"do": "say", "who": "carmen", "text": "¡Qué bien! 😊", "face": "you", "gesture": "thumbsUp"},
           {"do": "say", "who": "antonio", "text": "¡Que aproveche! 🍽️", "face": "you", "gesture": "nod", "label": {"target": "antonio", "word": "¡que aproveche! 🍽️", "seconds": 3.5}}
         ]},
-        "no": {"match": ["no", "salado", "salada", "caliente", "frío", "frio"], "steps": [
+        "no": {"means": "they do not like it, or something is wrong with it", "match": ["no", "salado", "salada", "caliente", "frío", "frio"], "steps": [
           {"do": "say", "who": "carmen", "text": "¿No? ¡Ay! ¿Está salado? 🧂", "face": "you", "gesture": "shrug"},
           {"do": "say", "who": "diego", "text": "¡Ja, ja! ¡Mamá y la sal! 🧂", "face": "carmen", "gesture": "laugh"}
         ]}
-      }, "fallback": "yes"},
+      }, "fallback": "yes"}]},
     {"do": "end", "word": "rico"}
   ]
 }

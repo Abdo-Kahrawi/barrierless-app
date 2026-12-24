@@ -25,7 +25,9 @@ const ui = new Proxy({}, { get: (_, k) => k === 'replayChoice' ? async () => { c
 const voice = { lang: 'es-ES', mainBusy: 0, mainCount: 0, stop() {}, recordings: [], speakBg: async () => true, speak: t => d.wait(1 + t.length * .05),
   listen: async () => { await d.wait(.5); return { text: answers.shift() || '', alts: [] }; } };
 const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, sceneName: name });
+const minds = JSON.parse(new URLSearchParams(location.search).get('minds') || '[]');      // ?minds=[{choice,who,say,gesture,remember}] : canned replies of a thinking family
 d.think = async () => null;                            // scripted lines, never the live model
+d.thinkGroup = async b => { const r = minds.shift() || null; if (r) out.push(`MIND ${b.ask.who} "${b.heard.text}" notes ${JSON.stringify(b.notes)} -> ${r.choice} ${r.say || ''}`); await d.wait(r ? 1.5 : 0); return r; };
 d.startExtras?.(def.actors);
 d.placeCamera(def.camera);
 const step = d.step.bind(d); const marks = [], busy = {}, fades = [];      // what was going on when; what each person is handling; when the view was black
@@ -34,7 +36,7 @@ d.step = async x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.
   try { return await step(x); } finally { if (own?.length) delete busy[x.who]; } };
 const why = new URLSearchParams(location.search).has('why'), states = {};      // ?why : what the body was doing in the frames around each twitch
 const fade = d.fade.bind(d); d.fade = to => { if (to) fades.push([d.time + .3, Infinity]); else fades.at(-1)[1] = d.time + .1; return fade(to); };
-const bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
+const thru = {}, shake = {}, sunk = {}, bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
 const walks = new URLSearchParams(location.search).has('walks'), going = {}; let camLast, camRun;      // ?walks: how fast you walk, and who arrives when
 let state = 'running', t = 0; d.run(def.steps).then(() => state = 'finished', e => state = 'ERROR ' + e.stack);
 const people = Object.entries(actors).filter(([, a]) => a.bones), BONES = ['hand_r', 'hand_l', 'Head', 'pelvis'];      // the squirrel has no skeleton to measure
@@ -54,7 +56,7 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
     const a = actors[trace[0]], o = world.objects[trace[3]] || a.group, c = v => v.toArray().map(n => (n * 100).toFixed(1)).join(','), G = v => new THREE.Vector3(...v);
     out.push(`TRACE ${t.toFixed(3)} hand ${c(a.bones.hand_r.getWorldPosition(G([0, 0, 0])))} elbow ${c(a.bones.lowerarm_r.getWorldPosition(G([0, 0, 0])))} target ${a.ik.R ? c(a.ik.R.fn()) : '-'} obj ${c(o.position)} q ${o.quaternion.toArray().map(n => n.toFixed(2))} off ${c(a.gripOff.R)} ikW ${a.ikW.R.toFixed(2)} wristW ${a.wristW.R.toFixed(2)} pose ${a.handPose.R} pd ${a.palmDir?.R ? c(a.palmDir.R) : '-'} palm ${a.palm.R ? c(a.palm.R()) : '-'} smooth ${a.ikT.R ? c(a.ikT.R.off) : '-'} lean ${[a.leanCur, a.reachF, a.reachS, a.seatLean].map(n => (n || 0).toFixed(3))} back ${backs[trace[0] + ' now']?.toFixed(1)} roll ${a.roll.R?.toFixed(2)} lips ${c(a.lipsWorld())} head ${c(a.bones.Head.getWorldPosition(G([0, 0, 0])))} chest ${c(a.bones.spine_03.getWorldPosition(G([0, 0, 0])))} fwd ${c(a.lipsWorld().sub(a.mouthWorld()).setY(0).normalize())}`);
   }
-  if (world.seats) for (const [k, a] of people) {      // how far each back leans over (degrees), per step
+  if (world.seats) for (const [k, a] of people) if (a.seated && !a.rise) {      // (sitting; someone getting up has to lean)  how far each back leans over (degrees), per step
     const v = a.bones.neck_01.getWorldPosition(new THREE.Vector3()).sub(a.bones.pelvis.getWorldPosition(new THREE.Vector3())), deg = Math.acos(v.y / v.length()) * 57.3 * Math.sign(v.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(a.group.quaternion)) || 1);
     backs[k + ' now'] = deg; const key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (document.body.dataset.step.includes(k) || deg > (backs[k + ' max'] ?? -99)) { backs[key] = Math.max(backs[key] ?? -99, deg); } backs[k + ' max'] = Math.max(backs[k + ' max'] ?? -99, deg);
   }
@@ -64,6 +66,13 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
     const p = a.group.position; for (const o of world.obstacles) { const m = (o.r + .2 - Math.hypot(p.x - o.x, p.z - o.z)) * 100; if (m > 0) { const key = `${k} at ${o.x},${o.z}`; bumps[key] = Math.max(bumps[key] || 0, m); } }
     if (p.x > 4.85 && p.x < 5.35 && !Object.values(world.doors).some((d, i) => Math.abs(p.z - (d.z ?? [11, 3][i])) < .3 && d.angle > .8)) bumps[`${k} wall z ${p.z.toFixed(1)}`] = 1;
     if (k === new URLSearchParams(location.search).get('path') && a.goal && Math.round(t * 60) % 20 === 0) out.push(`PATH ${k} ${t.toFixed(1)} ${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+  }
+  if (/^(hug|handshake)/.test(document.body.dataset.step) || Object.values(actors).some(a => a.touching)) if (Math.round(t * 60) % 6 === 0) for (const [k, a] of people) {
+    const o = a.touching; if (!o) continue;
+    if (a.touchKind === 'hug') {                        // arms round the other, not through them (the arm's middle line, against the skin)
+      const at = [], names = []; for (const S of ['l', 'r']) { const [u, e, h] = ['upperarm_', 'lowerarm_', 'hand_'].map(b => a.bones[b + S].getWorldPosition(new THREE.Vector3())), tip = a.bones['middle_' + S].getWorldPosition(new THREE.Vector3()); for (const f of [.5, .75, 1]) { at.push(u.clone().lerp(e, f)); names.push(S + 'u' + f); } for (const f of [.2, .4, .6, .8, 1]) { at.push(e.clone().lerp(h, f)); names.push(S + 'f' + f); } at.push(h.clone().lerp(tip, .5), tip); names.push(S + 'hand', S + 'knuckle'); }
+      o.insideTorso(at).forEach((d, i) => { const key = `${k} ${names[i][0]} arm`; if (d * 100 > (thru[key]?.[0] ?? -99)) thru[key] = [d * 100, t, names[i]]; });
+    } else { const A = a.skin('palmR'), B = o.skin('palmR'); let m = 9; for (const p of A) for (const q of B) m = Math.min(m, p.distanceTo(q)); const c = x => x.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(x.length); if (!(t - a.shookAt < .5)) a.shakeNo = (a.shakeNo || 0) + 1; a.shookAt = t; const key = `${k} ${a.shakeNo}`;      /* one reading per handshake: its closest moment */ const cc = c(A).distanceTo(c(B)); if (cc * 100 < (shake[key]?.[0] ?? 99)) shake[key] = [cc * 100, m * 100, t]; }
   }
   if (world.seats && holding) for (const [k, a] of people) if (a.ik.R && a.ikW.R > .98 && a.ikT.R?.off.length() < .01 && !a.gestureHand?.includes('R')) {   // an arm too short for what it holds
     const m = a.handR.getWorldPosition(new THREE.Vector3()).distanceTo(a.ik.R.fn()) * 100, key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (m > 1.5 && m > (misses[key]?.[0] || 0)) misses[key] = [m, t];
@@ -81,6 +90,10 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
       }
     }
   }
+  if (world.table) for (const [k, o] of Object.entries(world.objects)) {      // things that sink into the table instead of lying on it
+    const p = o.getWorldPosition(new THREE.Vector3()), T = world.table, cm = (T.y - p.y) * 100;
+    if (cm > .5 && p.x > T.x0 && p.x < T.x1 && p.z > T.z0 && p.z < T.z1 && cm > (sunk[k]?.[0] || 0)) sunk[k] = [cm, t, marks.at(-1)?.[1]];
+  }
   if (walks) {
     const c = d.camBase; if (d.camWalking && camLast) { camRun ||= { t0: t, d: 0, near: 9 }; camRun.d += c.distanceTo(camLast);
       for (const [k, a] of people) { const g = Math.hypot(a.group.position.x - c.x, a.group.position.z - c.z); if (g < camRun.near) { camRun.near = g; camRun.who = k; } } }
@@ -95,7 +108,9 @@ for (const [k, h] of Object.entries(hist)) {
   for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near && sp[i] - Math.min(sp[i - 1], sp[i + 1]) > .4 * sp[i] && !fades.some(([a, b]) => i / 60 > a && i / 60 < b)) { out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm (during: ${marks.filter(m => m[0] <= i / 60 + .02).slice(-2).map(m => m[1]).join(' + ')})`); if (why) for (let f = i - 3; f <= i + 3; f++) out.push(`   ${f === i ? '>' : ' '} ${(sp[f] * 1000).toFixed(1)}mm ${states[k.split(' ')[0]][f + 1].map(x => typeof x === 'number' ? x.toFixed(3) : x).join(' ')}`); } }
 }
 if (world.obstacles) out.push('BUMP ' + (Object.entries(bumps).map(([k, v]) => `${k}: ${v.toFixed(0)}cm`).join(' | ') || 'none'));
+out.push('THRU ' + (Object.entries(thru).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s ${v[2]}`).join(' | ') || 'none')); out.push('PALMS ' + (Object.entries(shake).map(([k, v]) => `${k.split(' ')[0]}: centres ${v[0].toFixed(1)}cm, skin ${v[1].toFixed(1)}cm@${v[2].toFixed(1)}s`).join(' | ') || 'none'));
 out.push('MISS ' + (Object.entries(misses).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
+for (const [k, [cm, at, step]] of Object.entries(sunk)) out.push(`SUNK ${k}: ${cm.toFixed(1)}cm at ${at.toFixed(1)}s <${step}>`);
 out.push('BACK ' + Object.entries(backs).filter(([k]) => !k.endsWith(' now') && /max|taste|drink|pass/.test(k)).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join(' | '));
 for (const [k, h] of Object.entries(hits)) out.push(`HIT ${k}: ${[...h.all, `${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`].join(', ')}`);
 document.body.innerHTML = '<pre id="log"></pre>'; document.getElementById('log').textContent = [`RESULT ${state} at ${t.toFixed(1)}s`, ...out].join('\n'); document.title = 'done';

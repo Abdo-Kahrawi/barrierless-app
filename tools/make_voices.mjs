@@ -1,71 +1,57 @@
-// Renders every spoken line of a scene with ElevenLabs, so the characters sound human.
+// Records every scripted line of a scene with ElevenLabs, so the characters sound human.
 //
-//   1. Put your key in barrierless-app/.env:   ELEVENLABS_API_KEY=sk_...
-//   2. Run:  node tools/make_voices.mjs            (or: node tools/make_voices.mjs apple)
+//   1. Put your key in barrierless-app/.env:   ELEVENLABS_API_KEY=...
+//   2. node tools/make_voices.mjs desayuno --dry     what it would record, and how many characters that uses
+//      node tools/make_voices.mjs desayuno           record it (or several scenes, or: all)
 //
-// Output: audio/<scene>/*.mp3 + manifest.json. Lines already rendered are skipped,
-// so after editing a scene, re-running only pays for new or changed lines.
-// Each actor's ElevenLabs voice is the "eleven" voice id in the scene file.
-
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Output: audio/<scene>/*.mp3 + manifest.json. Lines already recorded are skipped, so after editing
+// a scene, running it again only pays for new or changed lines. Each actor's voice is its "eleven" voice id
+// in the scene file. Lines with {name} are spoken live instead (tools/server.mjs).
+import fs from 'node:fs';
+import path from 'node:path';
 import { speakable } from '../src/voice.js';
+import { ROOT, loadEnv, speech, fileFor, MODEL, ACTED } from './eleven.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const sceneName = process.argv[2] || 'apple';
+loadEnv();
+const args = process.argv.slice(2), dry = args.includes('--dry');
+let names = args.filter(a => !a.startsWith('--'));
+if (names[0] === 'all') names = fs.readdirSync(path.join(ROOT, 'scenes')).filter(f => f.endsWith('.json') && f !== 'catalog.json').map(f => f.slice(0, -5));
+if (!names.length) { console.error('Which scene? e.g. node tools/make_voices.mjs desayuno'); process.exit(1); }
+if (!dry && !process.env.ELEVENLABS_API_KEY) { console.error('Missing ELEVENLABS_API_KEY (put it in .env)'); process.exit(1); }
 
-// tiny .env reader
-const envFile = join(root, '.env');
-if (existsSync(envFile)) {
-  for (const line of readFileSync(envFile, 'utf8').split('\n')) {
-    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+for (const name of names) {
+  const scene = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenes', `${name}.json`), 'utf8'));
+  // every line anybody says, wherever it is: said, asked, background chatter, the opening of a conversation.
+  // Without emoji (they are only shown on screen), keyed the way the app looks them up.
+  const lines = new Map();
+  (function walk(x) {
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (!x || typeof x !== 'object') return;
+    if (x.who in scene.actors) for (const t of [x.text, x.retryText, x.opening]) if (typeof t === 'string' && !t.includes('{name}') && speakable(t)) lines.set(`${x.who}|${speakable(t)}`, { who: x.who, text: speakable(t), tone: x.tone });
+    Object.values(x).forEach(walk);
+  })(scene.steps);
+
+  const dir = path.join(ROOT, 'audio', name), mf = path.join(dir, 'manifest.json');
+  const manifest = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, 'utf8')) : {}, todo = [], mute = new Set();
+  for (const [key, l] of lines) {
+    const actor = scene.actors[l.who];
+    if (!actor.eleven) { mute.add(l.who); continue; }
+    const file = l.tone ? fileFor(l.who, actor, `[${l.tone}] ${l.text}`, ACTED) : fileFor(l.who, actor, l.text, MODEL);
+    if (manifest[key] !== file || !fs.existsSync(path.join(dir, file))) todo.push({ key, file, actor, ...l });
   }
+  if (mute.size) console.warn(`${name}: no "eleven" voice for ${[...mute].join(', ')}`);
+  console.log(`${name}: ${lines.size} lines, ${todo.length} to record (${todo.reduce((n, l) => n + l.text.length, 0)} characters)`);
+  if (dry || !todo.length) continue;
+  fs.mkdirSync(dir, { recursive: true });
+  let failed = null;
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let l; !failed && (l = todo.shift());) {
+      try {
+        fs.writeFileSync(path.join(dir, l.file), await speech(l.actor, l.text, MODEL, undefined, undefined, l.tone));
+        manifest[l.key] = l.file; fs.writeFileSync(mf, JSON.stringify(manifest, null, 2));
+        console.log(`  ✓ ${l.who}: ${l.text}`);
+      } catch (e) { failed = e; console.error(`  ✗ ${l.who}: "${l.text}"  ${e.message}`); }
+    }
+  }));
+  if (failed) { process.exitCode = 1; break; }                          // what was recorded is kept; running it again carries on from here
 }
-const KEY = process.env.ELEVENLABS_API_KEY;
-if (!KEY) { console.error('Missing ELEVENLABS_API_KEY (put it in .env)'); process.exit(1); }
-const MODEL = process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2';
-
-const scene = JSON.parse(readFileSync(join(root, 'scenes', `${sceneName}.json`), 'utf8'));
-
-// Collect every line: say steps, plus ask steps' question and retry line, at any depth.
-const lines = new Map();
-// recorded without emoji (they are only shown on screen), keyed the same way the app looks them up
-const add = (who, text) => { text = text && speakable(text); if (text) lines.set(`${who}|${text}`, { who, text }); };
-(function walk(steps) {
-  for (const s of steps || []) {
-    if (s.do === 'say') add(s.who, s.text);
-    if (s.do === 'ask') { add(s.who, s.text); add(s.who, s.retryText); }
-    walk(s.steps);
-    for (const b of Object.values(s.branches || {})) walk(b.steps);
-  }
-})(scene.steps);
-
-const outDir = join(root, 'audio', sceneName);
-mkdirSync(outDir, { recursive: true });
-const manifestPath = join(outDir, 'manifest.json');
-const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {};
-
-let made = 0;
-for (const [key, { who, text }] of lines) {
-  const voiceId = scene.actors[who]?.eleven;
-  if (!voiceId) { console.warn(`skip (no "eleven" voice for ${who}): ${text}`); continue; }
-  const file = `${who}-${createHash('sha1').update(voiceId + text).digest('hex').slice(0, 10)}.mp3`;
-  if (manifest[key] === file && existsSync(join(outDir, file))) continue;
-
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
-    method: 'POST',
-    headers: { 'xi-api-key': KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: MODEL,
-      voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } }),
-  });
-  if (!res.ok) { console.error(`ElevenLabs error ${res.status} for "${text}": ${await res.text()}`); process.exit(1); }
-  writeFileSync(join(outDir, file), Buffer.from(await res.arrayBuffer()));
-  manifest[key] = file;
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-  made++;
-  console.log(`✓ ${who}: ${text}`);
-}
-console.log(`${made} new line(s) rendered, ${lines.size} total in "${sceneName}".`);

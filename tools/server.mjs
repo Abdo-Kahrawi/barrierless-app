@@ -3,6 +3,8 @@
 //   node tools/server.mjs [port]
 //
 // POST /api/talk  { scene, agent, history, heard, turn }  ->  the character's next move
+// POST /api/family { scene, group, ask, history, notes, heard }  ->  who answers, what they say, what the learner meant
+// POST /api/voice { scene, who, text }  ->  sound of a line that was not recorded (AI replies, the learner's name)
 // The character's brief lives in the scene file (scenes/<scene>.json -> "agents"), so prompts stay on this machine.
 // Credentials: `ant auth login` (browser sign-in) or ANTHROPIC_API_KEY in .env. Without them the
 // app falls back to the scene's scripted lines.
@@ -13,18 +15,14 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import * as z from 'zod/v4';
+import { loadEnv, liveSpeech, fileFor, MODEL as VOICE_MODEL } from './eleven.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.argv[2] || process.env.PORT || 5173);
 const MODEL = 'claude-opus-5-5';
+const GROUP_MODEL = 'claude-sonnet-5-6';      // several people sharing one mind (scene file: agents.<name>.people)
 
-// .env (KEY=value lines) for ANTHROPIC_API_KEY; never sent anywhere but Anthropic's API.
-try {
-  for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n')) {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-} catch {}
+loadEnv();      // .env: ANTHROPIC_API_KEY, ELEVENLABS_API_KEY; each only ever sent to its own service
 
 let client = null;
 try { client = new Anthropic(); } catch (e) { console.log('Claude is not set up yet:', e.message); }
@@ -102,19 +100,120 @@ async function talk(body) {
   return res.parsed_output;
 }
 
+// ---------- a whole family (or any group) sharing one model ----------
+// Each person has a small memory of their own: `memory` in the scene file, plus what they learned about the learner
+// while talking (`notes`, kept by the app during the scene). One call per turn decides who answers.
+function groupPrompt(def, g) {
+  const people = Object.entries(g.people).map(([id, p]) => `### ${p.name} (id: ${id})\n${p.persona}\nKnows:\n${p.memory.map(m => `- ${m}`).join('\n')}`).join('\n\n');
+  return `You play the people in an immersive language-learning scene. Each has their own character and their own memory. You decide who answers the learner and what they say.
+
+## The scene
+${g.situation}
+
+## What is around you
+${g.around.map(x => `- ${x}`).join('\n')}
+
+## The people
+${people}
+
+## The learner
+A beginner in ${def.languageName} (${def.level}). The app has no translations: they learn only from what people say and do, the way a child does. Their words come through speech recognition, so expect misheard, missing or broken words, and words from other languages. Work out what they meant from the situation, not from the exact words.
+
+## Each turn
+The lesson has just asked the learner a question. You get that question, the answers the lesson can continue with, and what the learner said. Decide:
+- choice: the lesson answer that matches what they meant, even if they said it badly, described it ("the sweet thing") or used another language. Use "none" if they did not answer the question: they asked something, said something else, or you cannot tell.
+- say: one line from one person, or null.
+  - When choice is an answer and they said it well enough, use null: the lesson has its own line for that.
+  - When choice is an answer but their words were wrong or in another language, one very short line that says it correctly in a natural reply ("¡Ah, quieres churros!"). Do not hand anything over or promise anything: the lesson does that next.
+  - When they asked or said something as well, or instead, answer it. If choice is "none", end by leading back to the lesson's question.
+- who: the person who would naturally answer: whoever was spoken to, or whoever knows. Vary it.
+- remember: something about the learner worth remembering (their name, what they like, where they are from), as a short English note, and who heard it. Otherwise null.
+
+## How people speak
+- Only ${def.languageName}, whatever language the learner uses.
+- One or two short sentences, at most 12 words in all. Everyday words, the ones in the scene where possible.
+- Never say or hint that the learner made a mistake.
+- True to that person's character and memory. If nobody knows, say so simply, in character. Use what they remember about the learner when it fits.
+- Say "¿Cómo estás?", never "¿Qué tal?".
+- You may put one fitting emoji after a key word. Gestures should help the learner understand.
+- Stay a family at breakfast: keep everything suitable for a child at the table.`;
+}
+
+async function family(body) {
+  const def = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenes', path.basename(body.scene) + '.json'), 'utf8'));
+  const g = def.agents?.[body.group];
+  if (!g?.people) throw Object.assign(new Error('unknown group'), { status: 400 });
+  const ids = Object.keys(g.people), { ask } = body, choices = Object.keys(ask.choices);
+  const Turn = z.object({
+    choice: z.enum([...choices, 'none']),
+    who: z.enum(ids),
+    say: z.string().nullable(),
+    gesture: z.enum(GESTURES),
+    remember: z.object({ who: z.enum(ids), note: z.string() }).nullable(),
+  });
+  const notes = ids.map(id => [id, (body.notes?.[id] || []).slice(-6)]).filter(([, n]) => n.length);
+  const alts = (body.heard.alts || []).filter(x => x && x !== body.heard.text);
+  const turn = `${notes.length ? `What they remember about the learner:\n${notes.map(([id, n]) => `${g.people[id].name}: ${n.join('; ')}`).join('\n')}\n\n` : ''}Said at the table so far:
+${(body.history || []).slice(-14).map(t => `${g.people[t.who]?.name || 'Learner'}: ${t.text}`).join('\n')}
+
+The lesson's question, asked by ${g.people[ask.who]?.name || ask.who}: "${ask.text}"
+Answers the lesson can continue with:
+${Object.entries(ask.choices).map(([k, m]) => `- ${k}: ${m}`).join('\n')}
+
+The learner says: "${body.heard.text}"${alts.length ? `\nOther possible hearings: ${alts.map(x => `"${x}"`).join(', ')}` : ''}`;
+  const res = await client.beta.messages.parse({
+    model: GROUP_MODEL,
+    max_tokens: 4000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'low', format: betaZodOutputFormat(Turn) },
+    system: [{ type: 'text', text: groupPrompt(def, g), cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: turn }],
+  }, { timeout: 9000, maxRetries: 0 });                                 // a person waits for this: better the lesson's own line than a long silence
+  if (res.stop_reason !== 'end_turn' || !res.parsed_output) throw Object.assign(new Error(`no usable reply (${res.stop_reason})`), { status: 502 });
+  return res.parsed_output;
+}
+
+// A line spoken on the spot with the character's ElevenLabs voice. Kept in audio/live (not in git), so the same line is paid for once.
+async function voice(body) {
+  if (!process.env.ELEVENLABS_API_KEY) throw Object.assign(new Error('ElevenLabs is not set up'), { status: 503 });
+  const def = JSON.parse(fs.readFileSync(path.join(ROOT, 'scenes', path.basename(String(body.scene)) + '.json'), 'utf8'));
+  const actor = Object.hasOwn(def.actors, body.who) && def.actors[body.who], text = String(body.text || '').trim();
+  if (!actor?.eleven || !text || text.length > 250) throw Object.assign(new Error('no voice for this line'), { status: 400 });
+  const dir = path.join(ROOT, 'audio/live'), file = path.join(dir, fileFor(body.who, actor, text, VOICE_MODEL).replace('.mp3', '.wav'));
+  if (fs.existsSync(file)) return fs.readFileSync(file);
+  const wav = await liveSpeech(actor, text);
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, wav);
+  return wav;
+}
+
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
-  '.bin': 'application/octet-stream', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.txt': 'text/plain' };
+  '.bin': 'application/octet-stream', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.txt': 'text/plain' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (req.method === 'POST' && url.pathname === '/api/talk') {
+  // only the app itself may ask: another website open in the browser must not spend your credits
+  if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) { res.writeHead(403); return res.end(); }
+  if (req.method === 'POST' && url.pathname === '/api/voice') {
+    try {
+      let raw = ''; for await (const c of req) raw += c;
+      const wav = await voice(JSON.parse(raw));
+      res.writeHead(200, { 'Content-Type': 'audio/wav' }); return res.end(wav);
+    } catch (e) {
+      console.log('voice failed:', e.message);
+      const code = [400, 503].includes(e.status) && !e.message.startsWith('ElevenLabs 4') ? e.status : [401, 402, 403, 429].includes(e.status) ? 503 : 502;
+      res.writeHead(code); return res.end();
+    }
+  }
+  const think = { '/api/talk': talk, '/api/family': family }[url.pathname];
+  if (req.method === 'POST' && think) {
     let raw = ''; for await (const c of req) raw += c;
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
     if (!client) return send(503, { offline: true, reason: 'Claude is not set up' });
     try {
-      const move = await talk(JSON.parse(raw));
-      console.log(`[${JSON.parse(raw).agent}] ${move.say}${move.recast ? `   (recast: ${move.recast})` : ''}${move.done ? '   [done]' : ''}`);
+      const body = JSON.parse(raw), t0 = Date.now(), move = await think(body);
+      console.log(`[${move.who || body.agent}] ${move.say ?? `(${move.choice})`} ${((Date.now() - t0) / 1000).toFixed(1)}s${move.recast ? `   (recast: ${move.recast})` : ''}${move.done ? '   [done]' : ''}`);
       return send(200, move);
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) return send(503, { offline: true, reason: 'Claude sign-in or key missing or expired' });

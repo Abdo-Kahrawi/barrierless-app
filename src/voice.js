@@ -41,6 +41,7 @@ export class Voice {
 
   // Pre-recorded lines (made by tools/make_voices.mjs with ElevenLabs) sound human; use them when present.
   async loadClips(scene) {
+    this.scene = scene; this.live = {}; this.noLive = false;
     try {
       const r = await fetch(`./audio/${scene}/manifest.json`);
       this.clips = r.ok ? await r.json() : {};
@@ -48,9 +49,20 @@ export class Voice {
     } catch { this.clips = {}; }
   }
 
-  playClip(file) {
+  // A line that was not recorded (an AI reply, a line with the learner's name), in the same ElevenLabs voice.
+  // Fetched before the mouth starts to move. Resolves to null when that isn't possible: the browser's voice speaks.
+  prepare(text, cfg = {}) {
+    text = speakable(text);
+    const key = `${cfg.who}|${text}`;
+    if (!cfg.eleven || !text || this.noLive || this.clips?.[key]) return null;
+    return (this.live ||= {})[key] ||= fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000), body: JSON.stringify({ scene: this.scene, who: cfg.who, text }) })
+      .then(async r => { if (r.ok) return URL.createObjectURL(await r.blob()); if (r.status === 503) this.noLive = true; return null; })
+      .catch(() => null);
+  }
+
+  playClip(url) {
     return new Promise(resolve => {
-      const a = new Audio(this.clipBase + file);
+      const a = new Audio(url);
       const t = setTimeout(resolve, 20000);
       a.onended = a.onerror = () => { clearTimeout(t); resolve(); };
       a.play().catch(() => { clearTimeout(t); resolve(); });
@@ -103,11 +115,13 @@ export class Voice {
     });
   }
 
-  speakNow(text, cfg = {}) {
+  async speakNow(text, cfg = {}) {
     // emoji are for the eyes (🧂 next to "salado"): the voice never reads them out
     text = speakable(text);
     const clip = this.clips?.[`${cfg.who}|${text}`];
-    if (clip) return this.playClip(clip);
+    if (clip) return this.playClip(this.clipBase + clip);
+    const live = await this.live?.[`${cfg.who}|${text}`];
+    if (live) return this.playClip(live);
     return new Promise(resolve => {
       if (!window.speechSynthesis) return setTimeout(resolve, 900 + text.length * 60);
       const u = new SpeechSynthesisUtterance(text);

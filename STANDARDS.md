@@ -21,8 +21,13 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Nobody walks through walls, trees, tables or street furniture. **[check]**
 - Hands and forearms stay out of the table and dishes: never more than 2 cm in, or 1 cm for longer than 0.3 s. The thing being used is exempt. **[check]**
 - A hand reaches what it holds, within 2 cm. **[check, seated scenes]**
-- Cups are held by the handle, glasses from the right-hand side, a churro in a loose fist, toast pinched and level. **[look]**
+- Cups are held by the handle (index finger through it, thumb on top, the other fingers curled below, clear of the hot side), glasses from the right-hand side, a churro in a loose fist. A slice of toast is held by its side, fingers over the edge and thumb under, the hand beside it: it never lies across the palm or cuts into the hand or wrist. Fingers go through a cup's handle, level, not over the rim. **[look]**
+- After putting something down, the hand goes back to rest in one relaxed curve: no stops, no stiff spread fingers. **[look]**
+- A drink that is too hot: one small sip, back at once, and the surprise is said with the cup still in hand. **[look]**
+- The wrist stays nearly straight while holding a cup: the elbow hangs down and the forearm carries the cup, the hand is not folded back. **[look]**
+- People sit where they can reach what they hand over: parents level with each other, both near the learner. They pass things seated (`pass`), and set them down beside the learner's plate. Standing up to bring something (`stand`) is only for what is truly out of reach. **[look]**
 - Something handed over stays in the giver's hand until it is taken or set down within reach. **[look]**
+- Food handed to the learner is set down on their own empty plate, in full view (`yourPlate`); it is never left in mid-air or out of sight. **[look]** Nothing on the table sinks into it. **[check]**
 - Food shows bite marks; drinks go down gradually; hot drinks steam. **[look]**
 - Things fall to the ground and are picked up by crouching. **[look]**
 - Doors open before people go through them. **[check for the street's front wall]**
@@ -33,9 +38,12 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Elbows point outward, never into the body. Waves are at head height. **[look]**
 - People sit up before they reach, and stay upright while they eat or drink: the food comes to the mouth, the body doesn't fold down to it. Meanwhile they look ahead, a little down (`mealGaze`). **[check: back angle; look]**
 - A bite: the mouth opens, food meets the lips below the nose, is pulled away, then chewed. **[look]**
-- A hug: step in, hug, step back to the original distance. **[look]**
+- Nobody glides: whoever changes place takes steps, and a foot on the ground stays where it is. **[look]**
+- A hug: both step in, arms round each other's back with the hands flat on it, each head by the other's shoulder, then step back to the original distance. **[look]**
+- In a hug the arms go round the other's body, never through it: at most 3 cm in, measured at the arm's middle line. **[check]**
+- In a handshake the palms meet, hands level and thumbs up, fingers round the other's hand: no more than 1 cm between them. **[check]**
 - Smiles are gentle, never toothy or open-mouthed. No smile when worried or in a hurry. **[look]**
-- Body language is unmistakable: checking a watch means forearm at chin height and head down; hurrying is a real run; knocking is done with a fist. **[look]**
+- Body language is unmistakable: checking a watch means forearm at chin height and head down; hurrying is a real run from the first step, without slowing at corners, and the voice is hurried too (`tone` on a `say` step); knocking is done with a fist. **[look]**
 - People look at whoever they are talking to. They look at the learner only when addressing them. **[look]**
 - Greetings follow the country: la bise in France, a hug or handshake in Spain. **[look]**
 
@@ -47,17 +55,22 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Only one conversation at a time: background talk stops when the next one starts. **[look]**
 - Key words are labelled with an emoji beside them. Emoji are shown, never spoken. **[check: warning, Spanish scenes]**
 - Each watched part can be watched again (`part`), and the talk at the door can be repeated too. A replay puts everything back: people, doors, food uneaten, glasses full. **[check: warning if there is no part; look: everything is back]**
+- A replay is the same moment again: whoever was still running off, strolling or driving by when the part began is back there, still going (`saveMoving`). The learner's last turn can be tried again too, before the scene ends. **[look]**
 - Every question has an easier second try and a kind way on for silence. **[check]**
 - Mistakes are never pointed out: the character says it correctly in a natural reply. **[look]**
 - Choices are real: what the learner picks is what they get, in first person, in view. **[look]**
+- People at a table are people, not a script: a question may have a `group` (scene `agents`) whose members share one model, each with a small memory of their own and of what the learner told them. They go by what was meant, not the exact words, answer questions about themselves and the place, then come back to the lesson. Without the AI the scripted lines carry the scene. **[check: the scripted lines]**
 - Characters answer freely within the scene's purpose (`converse`), with scripted lines if the AI is unavailable. **[check: the scripted lines]**
 
 ## 5. Places
-- Shop signs are never hidden. Shops are varied, not repeated. Cars come in several models. **[look]**
+- Shop signs are never hidden. Shops are varied, not repeated. Cars come in several models, and stop for people on the road. **[look]**
+- The sky is one natural colour that fades evenly to the horizon, with no edge or border anywhere. **[look]**
 - Scenes in different languages are equally rich. **[look]**
 
 ## 6. The app
 - The microphone is open only while the learner is asked to speak, and closed straight after. **[look: the browser's microphone sign]**
+- The home page has only its light music; a place's own sounds start when its scene does, and nothing rises and falls like sea waves. **[look: listen]**
+- A spoken line has no long silence inside it (a pause is at most .4 s), so words, mouth and hands stay together. **[look: listen; the server trims live lines]**
 
 ## Adding to this list
 Each correction from the owner becomes a rule here, and a check when it can be measured. Limits are in `tools/limits.json`.

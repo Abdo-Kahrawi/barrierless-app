@@ -4,7 +4,7 @@
 // Layout (metres): the street runs along z. Learner's sidewalk x 2..5, road x -5..2
 // (sunk 15 cm below the kerb), far sidewalk x -8..-5. Building fronts at x = 5 and x = -8.
 import * as THREE from 'three';
-import { sky } from './forest.js';
+import { sky, HORIZON } from './forest.js';
 import { Shops, kindOf } from './shops.js';
 
 function rng(seed) {
@@ -638,7 +638,7 @@ function house(scene, spec = HOUSE) {
 export function buildStreet(scene, { style } = {}) {
   PARIS = style === 'paris' || style === 'madrid';
   SPAIN = style === 'madrid';
-  const fogColor = new THREE.Color(SPAIN ? '#e4dccd' : PARIS ? '#d9dde0' : '#cdd9e0');
+  const fogColor = SPAIN ? HORIZON.clone() : new THREE.Color(PARIS ? '#d9dde0' : '#cdd9e0');
   scene.fog = new THREE.Fog(fogColor, 35, 120);
   scene.background = fogColor;
   const sunDir = new THREE.Vector3(-14, 18, 10);
@@ -807,10 +807,15 @@ export function buildStreet(scene, { style } = {}) {
       shop: () => new THREE.Vector3(5, 1.5, shopDoor.z),
       house: () => new THREE.Vector3(HOUSE.front, 4, HOUSE.doorZ),
     },
+    save() { const was = traffic.map(tr => [tr, tr.c.position.z, tr.v]); return () => { for (const [tr, z, v] of was) { tr.c.position.z = z; tr.v = v; } }; },      // the traffic as it is now
     update(t, dt = 0) {
       for (const tr of traffic) {
-        // slow down for the zebra crossing when someone could be on it
-        tr.c.position.z += tr.dir * tr.speed * dt;
+        // brake for anyone on the road ahead (or running toward it), and for a car that has stopped in front
+        const p = tr.c.position, ahead = z => (z - p.z) * tr.dir;
+        const stop = (this.people || []).some(a => { const q = a.group.position, d = ahead(q.z); return d > -2 && d < 13 && Math.abs(q.x - p.x) < (a.speed > 2 ? 5 : 1.6) && q.x < 2 && q.x > -5.2; })
+          || traffic.some(o => o !== tr && o.dir === tr.dir && ahead(o.c.position.z) > 0 && ahead(o.c.position.z) < 9);
+        tr.v = Math.max(0, Math.min(tr.speed, (tr.v ?? tr.speed) + (stop ? -9 : 3) * dt));
+        p.z += tr.dir * tr.v * dt;
         if (tr.c.position.z > 100) tr.c.position.z = -75;
         if (tr.c.position.z < -75) tr.c.position.z = 100;
       }

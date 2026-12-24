@@ -5,3 +5,4 @@ __pycache__/
 assets/*.zip
 node_modules/
 assets/rocketbox_anim/
+audio/live/

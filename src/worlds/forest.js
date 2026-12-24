@@ -27,8 +27,12 @@ export function groundHeight(x, z) {
   return f * (1.6 + 1.3 * Math.sin(x * .09 + 1) * Math.cos(z * .07) + .7 * Math.sin(x * .21 + z * .13));
 }
 
+const _domeAt = new THREE.Vector3();
+// The dome travels with the viewer and is smaller than how far the camera sees. (A bigger one gets cut off
+// straight ahead, and the plain background shows through as a second colour with a hard edge.)
+export const HORIZON = new THREE.Color().setRGB(.78, .87, .92);           // the sky's colour low down; distant things fade into it
 export function sky(scene, sunDir) {
-  const geo = new THREE.SphereGeometry(400, 32, 16);
+  const geo = new THREE.SphereGeometry(300, 32, 16);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { sun: { value: sunDir.clone().normalize() } },
@@ -45,7 +49,9 @@ export function sky(scene, sunDir) {
         #include <colorspace_fragment>
       }`,
   });
-  scene.add(new THREE.Mesh(geo, m));
+  const dome = new THREE.Mesh(geo, m); dome.frustumCulled = false; dome.renderOrder = -1;
+  dome.onBeforeRender = (_, __, cam) => { dome.matrixWorld.setPosition(_domeAt.setFromMatrixPosition(cam.matrixWorld)); dome.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, dome.matrixWorld); };
+  scene.add(dome);
 
   // a few soft clouds
   const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, fog: false, transparent: true, opacity: .92 });
