@@ -65,7 +65,7 @@ Move toward the next unreached goal one step at a time. Ask for only one thing p
 When all goals are reached, set done to true and close the exchange this way: ${a.wrapUp}
 
 ## Gestures
-Pick the gesture that best supports your words: nod (yes / agreeing), shake (no), wave (hello / goodbye), palmNo (no thanks), thumbsUp (great), shrug (I don't know / oh well), beckon (come here), laugh, think, pointSelf (me / my name), welcome (open arms: come in, welcome), none.`;
+Pick the gesture that best supports your words: nod (yes / agreeing), shake (no), wave (goodbye, or hello from far off; never to someone standing right in front of you, as at a door), palmNo (no thanks), thumbsUp (great), shrug (I don't know / oh well), beckon (come here), laugh, think, pointSelf (me / my name), welcome (open arms: come in, welcome), none.`;
 }
 
 function learnerTurn(h, turn, max) {

@@ -64,6 +64,8 @@ function loadScene(name) {
     voice.loadClips(name);
     voice.lang = def.lang || 'en-US';
     const director = new Director({ scene, camera, world, actors, ui, voice, audio, sceneName: name });
+    if (def.you) director.me = await Everyday.arm(def.you);      // the learner's own arm, for a handshake
+    if (token !== loadToken) return;
     director.placeCamera(def.camera);
     current = { name, def, world, actors, director };
     window.__app = current;

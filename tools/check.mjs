@@ -62,7 +62,7 @@ function checkScript(name, def) {
   for (const s of steps) {
     const at = `${s.do}${s.who ? ' ' + s.who : ''}${s.text ? ` "${s.text}"` : ''}`;
     if (!STEPS.has(s.do)) { fail.push(`${at}: no such action`); continue; }
-    for (const k of ['who', 'a', 'b', 'from']) if (typeof s[k] === 'string' && !(s[k] in def.actors)) fail.push(`${at}: nobody called "${s[k]}"`);
+    for (const k of ['who', 'a', 'b', 'from']) if (typeof s[k] === 'string' && !(s[k] in def.actors) && !(s.do === 'handshake' && s[k] === 'you' && def.you)) fail.push(`${at}: nobody called "${s[k]}"`);
     for (const p of s.people || []) if (!(p in def.actors)) fail.push(`${at}: nobody called "${p}"`);
     for (const k of ['face', 'target', 'object', 'dip', 'to', 'look', 'point']) if (!known(s[k])) fail.push(`${at}: "${s[k]}" does not exist in ${world}`);
     for (const c of s.carry || []) if (!known(c)) fail.push(`${at}: "${c}" does not exist in ${world}`);

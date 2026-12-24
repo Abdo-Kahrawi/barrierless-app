@@ -50,6 +50,7 @@ export class Director {
       if (k >= 1) { this.tweens.splice(i, 1); tw.resolve(); }
     }
     this.moveActors(dt);
+    if (this.me?.group.visible) this.me.update(dt, this.time);
     if (this.lookGoal) this.lookAt.lerp(this.pos(this.lookGoal), 1 - Math.exp(-dt * 2.5));
     this.camera.position.copy(this.camBase);
     this.camera.position.y += this.camWalking ? Math.sin(this.time * 11.5) * .016 : Math.sin(this.time * 1.3) * .006;
@@ -1242,12 +1243,16 @@ export class Director {
 
   // Handshake: right hands meet between them, palms together, and pump a few times.
   async do_handshake(s) {
-    const a = this.actors[s.a], b = this.actors[s.b];
-    await this.closeIn(a, b, s.gap ?? .66);
+    const you = s.b === 'you' && this.me;                                // with the learner: their own right arm comes up into view
+    if (s.b === 'you' && !you) return;
+    const a = this.actors[s.a], b = you || this.actors[s.b];
+    const look0 = this.lookGoal;
+    if (you) await this.stepUpToYou(a, s.gap ?? .76);
+    else await this.closeIn(a, b, s.gap ?? .66);
     const V = THREE.Vector3;
     let t0 = this.time;
     const meet = () => {
-      const m = a.shoulderWorld('R').add(b.shoulderWorld('R')).multiplyScalar(.5);
+      const m = you ? this.camBase.clone().lerp(a.group.position.clone().setY(this.camBase.y), .56).add(new V(0, -.02, 0)) : a.shoulderWorld('R').add(b.shoulderWorld('R')).multiplyScalar(.5);      // (held a little higher for you, or you would not see it)
       const t = this.time - t0, ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
       m.y -= .36 + Math.sin(t * 13) * .03 * ss((t - .6) / .25) * ss((1.9 - t) / .25);   // the pump eases in and out
       return m;
@@ -1262,7 +1267,7 @@ export class Director {
       if (p.palm) p.palm.R = () => leftOf(p);
       if (p.gripAxis) { p.gripAxis.R = () => new V(0, 1, 0); (p.gripBend ||= {}).R = .8; }      // the hands level, thumbs up: the palms meet squarely, not just the fingertips
     }
-    a.look = () => b.focus(); b.look = () => a.focus();
+    a.look = () => you ? this.pos('you') : b.focus(); b.look = () => a.focus();
     await this.wait(.55);
     a.touching = b; b.touching = a; a.touchKind = b.touchKind = 'shake';                // (tools/play.html measures it)
     t0 = this.time;
@@ -1270,8 +1275,29 @@ export class Director {
     await this.wait(s.seconds ?? 2.0);
     a.touching = b.touching = null;
     a.release('R'); b.release('R');
+    if (you) { this.lookGoal = look0 || s.a; this.hideArm(); }
     await this.wait(.35);
   }
+  // The learner and `a` step up to each other, `gap` metres apart, and the learner glances down enough to see the hands.
+  async stepUpToYou(a, gap) {
+    const V = THREE.Vector3, from = this.camBase.clone(), p = a.group.position;
+    const dir = p.clone().sub(from).setY(0), far = dir.length(); dir.normalize();
+    const mine = Math.max(0, far - gap - .12), to = from.clone().addScaledVector(dir, mine), theirs = to.clone().setY(0).addScaledVector(dir, gap);
+    this.lookGoal = [theirs.x, from.y - .3, theirs.z];
+    this.camWalking = mine > .5;
+    await Promise.all([this.tween(Math.max(.8, mine / 1.1), k => this.camBase.lerpVectors(from, to, k)), this.stepTo(a, theirs, 'you')]);
+    this.camWalking = false;
+    this.showArm(dir);
+  }
+  // The learner's own arm, hanging at their side below the eyes, facing `dir`; hideArm: gone once it is down again.
+  showArm(dir) {
+    const me = this.me;
+    me.group.position.copy(this.camBase).setY(0).addScaledVector(dir, -.1); me.setYaw(Math.atan2(dir.x, dir.z));
+    if (!me.group.parent) this.scene.add(me.group);
+    for (let i = 0; i < 30; i++) me.update(1 / 30, this.time);               // hanging there before it is seen
+    me.group.visible = true;
+  }
+  hideArm() { this.wait(.9).then(() => { if (!this.me.ik.R) this.me.group.visible = false; }); }
 
   // Hug, as people do it: arms open, each takes a real step in, a little to their own left so the heads pass;
   // chest to chest, the arms close round the other's back and each head comes to rest over the other's right
@@ -1427,16 +1453,25 @@ export class Director {
   // Three knocks. With s.who and s.door (a target such as "door11"), that person knocks with a fist:
   // the hand comes up to the door and raps it, a knock sound each time the knuckles touch.
   async do_knock(s = {}) {
-    const a = s.who && this.actors[s.who];
+    const you = !s.who && this.me, a = you || (s.who && this.actors[s.who]);      // no `who`: the learner knocks, with their own hand
     if (!a?.setIK) {
       for (let i = 0; i < 3; i++) { this.audio.knock?.(); await this.wait(.28); }
       return this.wait(.4);
     }
     const V = THREE.Vector3;
     const door = this.pos(s.door || 'door');                         // the outer face of the door, at chest height
+    const from = this.camBase.clone(), look0 = this.lookGoal;
+    if (you) {                                                         // up to the door, eyes on where you knock
+      const dir = door.clone().sub(from).setY(0).normalize(), to = door.clone().addScaledVector(dir, -.72).setY(from.y);
+      this.lookGoal = [door.x, from.y - .2, door.z];
+      this.camWalking = true;
+      await this.tween(Math.max(.6, from.distanceTo(to) / 1.1), k => this.camBase.lerpVectors(from, to, k));
+      this.camWalking = false;
+      this.showArm(dir);
+    }
     const g = a.group.position, toward = door.clone().sub(g).setY(0).normalize();
     const side = new V(0, 1, 0).cross(toward).normalize();             // to the person's left
-    const hit = new V(door.x, 0, door.z).addScaledVector(toward, -.03).addScaledVector(side, -.12).setY(a.H * .82);
+    const hit = new V(door.x, 0, door.z).addScaledVector(toward, -.03).addScaledVector(side, -.12).setY(you ? from.y - .24 : a.H * .82);
     let back = .1;                                                     // how far the knuckles are off the door
     a.look = () => hit.clone();
     a.handPose.R = 'fist';
@@ -1451,6 +1486,11 @@ export class Director {
     await this.wait(.25);
     a.release('R'); a.look = null;
     await this.wait(.4);
+    if (you) {                                                         // and a step back, out of the way of the door
+      this.hideArm(); this.lookGoal = look0;
+      const here = this.camBase.clone();
+      await this.tween(.9, k => this.camBase.lerpVectors(here, from, k));
+    }
   }
 
   // Look at a wristwatch: the forearm comes up across the body at chin height, the back of the wrist

@@ -28,6 +28,7 @@ const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, 
 const minds = JSON.parse(new URLSearchParams(location.search).get('minds') || '[]');      // ?minds=[{choice,who,say,gesture,remember}] : canned replies of a thinking family
 d.think = async () => null;                            // scripted lines, never the live model
 d.thinkGroup = async b => { const r = minds.shift() || null; if (r) out.push(`MIND ${b.ask.who} "${b.heard.text}" notes ${JSON.stringify(b.notes)} -> ${r.choice} ${r.say || ''}`); await d.wait(r ? 1.5 : 0); return r; };
+if (def.you) d.me = await Everyday.arm(def.you);
 d.startExtras?.(def.actors);
 d.placeCamera(def.camera);
 const step = d.step.bind(d); const marks = [], busy = {}, fades = [];      // what was going on when; what each person is handling; when the view was black

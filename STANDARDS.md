@@ -45,6 +45,7 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Smiles are gentle, never toothy or open-mouthed. No smile when worried or in a hurry. **[look]**
 - Body language is unmistakable: checking a watch means forearm at chin height and head down; hurrying is a real run from the first step, without slowing at corners, and the voice is hurried too (`tone` on a `say` step); knocking is done with a fist. **[look]**
 - People look at whoever they are talking to. They look at the learner only when addressing them. **[look]**
+- Nobody waves at someone standing right in front of them, as at a door: they nod and smile, and shake hands when they give their names. The learner has their hand shaken too (scene field `you`, `"b": "you"`). Waves are for across the street, and goodbyes. **[look]**
 - Greetings follow the country: la bise in France, a hug or handshake in Spain. **[look]**
 
 ## 4. Teaching

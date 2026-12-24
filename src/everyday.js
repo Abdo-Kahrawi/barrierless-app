@@ -80,6 +80,26 @@ function closeLoop(t, d) {
 }
 
 export class Everyday extends Rigged {
+  // Only the right arm of someone: the learner's own, seen from their eyes (scene field "you").
+  static async arm(o) {
+    const me = await Everyday.create({ ...o, name: 'you' });
+    me.group.traverse(m => {
+      if (!m.isMesh) return;
+      if (!m.isSkinnedMesh) { m.visible = false; return; }
+      const g = m.geometry = m.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, keep = [];
+      const mine = i => { let k = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, k)) k = j; return /R_(UpperArm|Forearm|ForeArm|Hand|Finger)/.test(m.skeleton.bones[I.getComponent(i, k)].name); };
+      const at = i => g.index ? g.index.getX(i) : i, n = g.index ? g.index.count : I.count;
+      const groups = g.groups.length ? g.groups.slice() : [{ start: 0, count: n, materialIndex: 0 }]; g.clearGroups();
+      for (const { start, count, materialIndex } of groups) {
+        const from = keep.length;
+        for (let i = start; i < Math.min(n, start + count); i += 3) { const t = [at(i), at(i + 1), at(i + 2)]; if (t.every(mine)) keep.push(...t); }
+        if (keep.length > from) g.addGroup(from, keep.length - from, materialIndex);
+      }
+      g.setIndex(keep); m.castShadow = false; m.frustumCulled = false; m.visible = keep.length > 0;
+    });
+    me.group.visible = false;
+    return me;
+  }
   static async create(o) {
     const [src, clips] = await Promise.all([once(o.avatar, () => fbx.loadAsync(`${R}${o.avatar}/${o.avatar}.fbx`)), clipsJSON()]);
     return new Everyday(o, src, clips);
