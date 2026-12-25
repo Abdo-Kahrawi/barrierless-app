@@ -155,7 +155,8 @@ export function buildLiving(scene) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(.045, .1, .045, sx * .31, .05, sz * .29, legs, g);
     return g;
   };
-  objects.sillon1 = armchair(1.12, -.28, -2.35);                        // yours
+  // yours, drawn up close to the sofa: the learner sits in it (their eyes, seated: 1.17 m up, a little forward of its middle)
+  const YOU = { x: .74, z: -.44, yaw: -2.15 }; objects.sillon1 = armchair(YOU.x, YOU.z, YOU.yaw);
   const DAD = { x: -1.95, z: -.55, yaw: 1.15 }; objects.sillon2 = armchair(DAD.x, DAD.z, DAD.yaw); objects.sofa = sofa;
   // a small round table at the father's right hand, with his coins on it
   const side = new THREE.Group(), df = new V(Math.sin(DAD.yaw), 0, Math.cos(DAD.yaw)), dl = new V(Math.cos(DAD.yaw), 0, -Math.sin(DAD.yaw)), SIDE_H = .6;
@@ -300,18 +301,21 @@ export function buildLiving(scene) {
   for (const n of ['sofa', 'sillon1', 'sillon2', 'mesa', 'mesita', 'mueble', 'libreria']) glows(objects[n]);
   shuffle(true); drawMatch(0); drawCal();
 
-  // ---- where Diego sits: at the left end of the sofa, turned a little toward your armchair
-  const yaw = .55, hip = new V(-.56, 0, -1.4), f = new V(Math.sin(yaw), 0, Math.cos(yaw)), left = new V(Math.cos(yaw), 0, -Math.sin(yaw));
+  // ---- where Diego sits: at the left end of the sofa, turned a little toward your armchair. The backs of the knees are
+  // just past the front edge, so the shins hang free of the cushion (the more they turn, the further forward they sit)
+  const yaw = .25, hip = new V(-.56, 0, -1.315), f = new V(Math.sin(yaw), 0, Math.cos(yaw)), left = new V(Math.cos(yaw), 0, -Math.sin(yaw));
   const lap = side => hip.clone().addScaledVector(f, .27).addScaledVector(left, side * .085).setY(SEAT + .125);
-  const dad = new V(DAD.x, 0, DAD.z), dadLap = sgn => dad.clone().addScaledVector(df, .36).addScaledVector(dl, sgn * .1).setY(SEAT + .15);
+  const dad = new V(DAD.x, 0, DAD.z).addScaledVector(df, .11), dadLap = sgn => dad.clone().addScaledVector(df, .36).addScaledVector(dl, sgn * .1).setY(SEAT + .15);
   const seats = { sofa: { at: hip.toArray(), yaw, rest: { L: lap(1), R: lap(-1) } }, sillon: { at: dad.toArray(), yaw: DAD.yaw, rest: { L: dadLap(1), R: dadLap(-1) } } };
 
   return {
+    // the fronts of the seats: shins hang in front of them (half width, how far forward, the seat's top)
+    seatFronts: [{ o: sofa, hw: 1.16, z: .38, top: SEAT }, ...[objects.sillon1, objects.sillon2].map(o => ({ o, hw: .37, z: .355, top: SEAT }))],
     objects, seats, obstacles: [], ambience: 'home', count, shuffle: () => shuffle(), renew,
     targets: {
       lampara: () => lamp.getWorldPosition(new V()),
       tele: () => tv.getWorldPosition(new V()),
-      sofa: () => new V(0, .6, -1.5), sillon1: () => new V(1.12, .6, -.28), sillon2: () => new V(DAD.x, .6, DAD.z), mesa: () => new V(T.x, .45, T.z), mesita: () => side.position.clone().setY(SIDE_H),
+      sofa: () => new V(0, .6, -1.5), sillon1: () => new V(YOU.x, .6, YOU.z), sillon2: () => new V(DAD.x, .6, DAD.z), mesa: () => new V(T.x, .45, T.z), mesita: () => side.position.clone().setY(SIDE_H),
       mueble: () => new V(ROOM.x0 + .3, .45, tvZ), libreria: () => new V(1.75, 1.3, ROOM.z0 + .3), cuadros: () => new V(-.6, 1.75, ROOM.z0), libros: () => new V(.93, 1.72, ROOM.z0 + .1), monedas: () => side.position.clone().setY(SIDE_H + .02),
       muebles: () => new V(-.2, 1.0, -.6), calendario: () => new V(CAL.x, CAL.y, ROOM.z0),
     },

@@ -320,19 +320,29 @@ export class Director {
     return all.length ? all.at(-1) : null;
   }
   // "How many?" with one right answer. A second, easier try offers two numbers; true if they got it.
+  // Patience. After an answer that wasn't it: what they say next (another line each time), or null once it is time to
+  // help: after five wrong answers in a row to one question. Not being heard is not a mistake: they say so, and don't
+  // count it as one. Only someone who has never said a word (just watching) isn't kept waiting.
+  tryAgain(s, heard, st) {
+    if (heard.text) { this.quiet = false; st.wrong = (st.wrong || 0) + 1; return st.wrong < 5 ? s.retry[(st.wrong - 1) % s.retry.length] : null; }
+    st.unheard = (st.unheard || 0) + 1;
+    if (st.unheard < (this.spoke ? 5 : this.quiet ? 1 : 2)) return s.unheard[(st.unheard - 1) % s.unheard.length];
+    this.quiet = !this.spoke;
+    return null;
+  }
   async askNumber(s, n) {
-    for (let i = 0; i < (this.quiet ? 1 : 3); i++) {
-      await this.do_say({ who: s.who, face: 'you', after: .1, smile: 0, text: i ? s.retry : s.text, label: i ? null : s.label });
+    const st = {};
+    for (let i = 0, text = s.text; text; i++) {
+      await this.do_say({ who: s.who, face: 'you', after: .1, smile: 0, text, label: i ? null : s.label });
       this.right = this.number(n, false, true);
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8, label: i ? null : s.record });
-      this.lastHeard = heard;
+      this.lastHeard = heard; if (heard.text) this.spoke = true;
       const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.numberIn(t) === n)
         || (said.every(t => this.numberIn(t) == null) && !!this.matchInfo(heard, { ok: { match: [this.right] } }));
       this.ui.heard(ok ? this.right : heard.text, ok);
       await this.wait(.5);
-      this.quiet = !heard.text && (i > 0 || this.quiet);                // (someone who only watches isn't kept waiting twice every time)
       if (ok) return true;
-      if (!heard.text && this.quiet) break;
+      text = this.tryAgain(s, heard, st);
     }
     return false;
   }
@@ -346,7 +356,7 @@ export class Director {
       const got = await this.askNumber({ ...s, text: i ? s.again : s.text, label: i ? null : s.label, record: i ? null : s.record }, n);
       const label = { target: s.who, word: `${this.numberKey(n)} ${this.number(n, false, true)}`, seconds: 3 };
       if (got) await this.do_say({ who: s.who, text: `¡${this.number(n)}! ¡Muy bien! 😄`, face: 'you', label });
-      else for (let k = n > 5 ? 5 : 1; k <= n; k++) await this.do_fingers({ who: s.who, n: k, text: this.number(k) + '.', label: k === n ? label : null });      // counted together
+      else { await this.do_say({ who: s.who, text: s.together, face: 'you' }); for (let k = n > 5 ? 5 : 1; k <= n; k++) await this.do_fingers({ who: s.who, n: k, text: this.number(k) + '.', label: k === n ? label : null }); }      // counted together
     }
     await this.do_fingers({ who: s.who, n: null });
   }
@@ -400,7 +410,7 @@ export class Director {
         this.do_say({ who: th.who || s.who, text: th.look, point: th.point || th.at, label: { target: th.at, word: th.word, seconds: 3.5 } }),
         this.wait(.35).then(() => this.do_camera({ to: th.camera.to, look: th.camera.look, duration: 1.7 })),
       ]);
-      const got = await this.askNumber({ who: s.who, retry: s.retry, text: th.asks?.[sort] || th.ask, record: i ? null : s.record }, n);
+      const got = await this.askNumber({ who: s.who, retry: s.retry, unheard: s.unheard, text: th.asks?.[sort] || th.ask, record: i ? null : s.record }, n);
       const total = `¡${this.number(n)} ${th.noun}! ¡Muy bien! ${th.emoji}`, label = { target: th.at, word: `${this.numberKey(n)} ${this.number(n, false, true)} ${th.noun}`, seconds: 3 };
       if (got) await Promise.all([this.do_say({ who: s.who, text: total, face: 'you', label }), this.do_pulse({ names: this.counted(kind), each: .22 })]);
       else { await this.do_say({ who: s.who, text: s.together, face: 'you' }); await this.do_countUp({ who: s.who, kind, f: th.f }); await this.do_say({ who: s.who, text: total, face: 'you', label }); }
@@ -529,17 +539,18 @@ export class Director {
     for (const [n, g] of s.groups.entries()) {
       this.ui.phoneGroup(n);
       if (n === 0) await this.do_say({ who: s.who, text: s.text, face: 'you', after: .1, label: s.label });
-      // Not right yet: he asks for it once more, and never says the answer for you. (Someone silent isn't kept as long.)
-      for (let i = 0; i < 3; i++) {
+      const st = {};                                                   // not right yet: he asks again, and never says the answer for you
+      for (let i = 0; ; i++) {
         this.right = g.digits;
         a.look = () => this.pos('you');                                  // he listens to you
         const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: n === 0 && i === 0 ? s.record : null });
-        this.lastHeard = heard;
+        this.lastHeard = heard; if (heard.text) this.spoke = true;
         const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.digitsOf(t).includes(g.digits));
         this.ui.heard(ok ? g.text.replace(/[.\s]+$/, '') : heard.text, ok);
         await this.wait(.5);
-        if (ok || i === 2 || (i === 1 && !heard.text)) break;
-        await this.do_say({ who: s.who, text: s.again, face: 'you', gesture: 'nod', after: .1 });
+        const text = ok ? null : this.tryAgain(s, heard, st);
+        if (!text) break;
+        await this.do_say({ who: s.who, text, face: 'you', gesture: 'nod', after: .1 });
       }
       a.look = () => this.phoneSeen(a); a.typing = true;                 // he types it in, eyes on the phone, saying it
       for (const d of g.digits) { this.audio.key?.(+d); await this.wait(.22); }
@@ -1901,7 +1912,7 @@ export class Director {
       await this.do_say({ who: s.who, text: i === 0 ? s.text : (s.retryText || s.text), face: 'you',
         label: i === 0 ? s.label : null, gesture: i === 0 ? s.gesture : s.retryGesture, after: .1 });
       let heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: s.record });
-      this.lastHeard = heard;
+      this.lastHeard = heard; if (heard.text) this.spoke = true;
       if (s.group && heard.text) {                                       // people who think: they work out what was meant, and answer questions
         const r = await this.talkOver(s, i === 0 ? s.text : (s.retryText || s.text), heard);
         if (r.branch) return this.run(r.branch.steps);

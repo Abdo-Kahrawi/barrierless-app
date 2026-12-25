@@ -725,7 +725,7 @@ export class Everyday extends Rigged {
 
   // The skin of one part of the body (vertices that hang mostly from its bones), as points in the world now.
   skin(part) {
-    const re = { torso: /Spine|Pelvis/, palmR: /R_Hand$/, head: /Head|Jaw|Lid|Eye|Lip|Cheek|Brow|Nose|Mouth|Tongue/i }[part], list = (this.skins ||= {})[part] ||= (() => {
+    const re = { torso: /Spine|Pelvis/, shinL: /L_(Calf|Foot|Toe)/, shinR: /R_(Calf|Foot|Toe)/, palmR: /R_Hand$/, head: /Head|Jaw|Lid|Eye|Lip|Cheek|Brow|Nose|Mouth|Tongue/i }[part], list = (this.skins ||= {})[part] ||= (() => {
       const out = [];
       this.group.traverse(m => {
         if (!m.isSkinnedMesh) return;

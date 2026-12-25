@@ -205,8 +205,8 @@ export class Voice {
       stream?.then(st => { if (settled) st.getTracks().forEach(t => t.stop()); else recorder = this.startRecording(st, label); }, () => {});
       this.audio.duck(true);
       // the sign to speak shows once it can really hear, and the time to answer starts then
-      let hearing = false;
-      const hear = () => { if (settled || hearing) return; hearing = true; clearTimeout(timer); timer = setTimeout(finish, seconds * 1000); ui.listening(true); };
+      let hearing = false, until = Infinity;
+      const hear = () => { if (settled || hearing) return; hearing = true; clearTimeout(timer); until = performance.now() + seconds * 1000; timer = setTimeout(finish, seconds * 1000); ui.listening(true); };
       rec.onaudiostart = hear;
 
       const cleanup = () => {
@@ -239,9 +239,13 @@ export class Voice {
           cleanup();
           this.mode = 'type';
           ui.typeAnswer().then(text => resolve({ text, alts: [] }));
-        } else finish();
+        } else if (e.error !== 'no-speech') finish();
       };
-      rec.onend = finish;
+      // The browser sometimes gives up before the time is over, having heard nothing: it listens on.
+      rec.onend = () => {
+        if (!settled && !finalText && !interim && until - performance.now() > 1200) { try { rec.start(); return; } catch {} }
+        finish();
+      };
       rec.start();
     });
   }

@@ -40,7 +40,7 @@ d.step = async x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.
   try { return await step(x); } finally { if (own?.length) delete busy[x.who]; } };
 const why = new URLSearchParams(location.search).has('why'), states = {};      // ?why : what the body was doing in the frames around each twitch
 const fade = d.fade.bind(d); d.fade = to => { if (to) fades.push([d.time + .3, Infinity]); else fades.at(-1)[1] = d.time + .1; return fade(to); };
-const inHead = {}, eyes = {}, ears = {}, taps = {}, thru = {}, shake = {}, sunk = {}, bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
+const inHead = {}, shins = {}, eyes = {}, ears = {}, taps = {}, thru = {}, shake = {}, sunk = {}, bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
 const walks = new URLSearchParams(location.search).has('walks'), going = {}; let camLast, camRun;      // ?walks: how fast you walk, and who arrives when
 let state = 'running', t = 0; d.run(def.steps).then(() => state = 'finished', e => state = 'ERROR ' + e.stack);
 const people = Object.entries(actors).filter(([, a]) => a.bones), BONES = ['hand_r', 'hand_l', 'Head', 'pelvis'];      // the squirrel has no skeleton to measure
@@ -86,6 +86,9 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 600)) {
     const o = a.phone.o, body = a.skin('head').map(p => o.worldToLocal(p)).filter(p => Math.abs(p.x) < .035 && Math.abs(p.z) < .0725 && p.y > -.05 && p.y < .06), deep = body.length ? Math.max(...body.map(p => .004 - p.y)) * 100 : -9;
     if (deep > (inHead[k]?.[0] ?? -99)) inHead[k] = [deep, t];
   }
+  if (world.seatFronts && Math.round(t * 60) % 30 === 0) for (const [k, a] of people) if (a.seated && !a.rise) for (const S of ['L', 'R']) for (const f of world.seatFronts) {   // shins inside the seat they hang in front of (cm)
+    for (const p of a.skin('shin' + S)) { f.o.worldToLocal(p); if (p.y > .1 && p.y < f.top - .06 && Math.abs(p.x) < f.hw && p.z > -.4) { const cm = (f.z - p.z) * 100, key = `${k} ${S}`; if (cm > (shins[key]?.[0] ?? -99)) shins[key] = [cm, t]; } }
+  }
   for (const [k, a] of people) if (a.phone) {                                      // typing: eyes on the phone; on a call: the phone at the ear
     a.typingFor = a.typing ? (a.typingFor || 0) + 1 / 60 : 0; a.callFor = a.onCall ? (a.callFor || 0) + 1 / 60 : 0;
     if (a.typingFor > .6) { const H = a.bones.Head, f = a.headFwd.clone().applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion())), deg = f.angleTo(a.phone.o.getWorldPosition(new THREE.Vector3()).sub(H.getWorldPosition(new THREE.Vector3()))) * 57.3; if (deg > (eyes[k]?.[0] || 0)) eyes[k] = [deg, t]; }
@@ -121,6 +124,7 @@ for (const [k, h] of Object.entries(hist)) {
   const sp = h.slice(1).map((p, i) => p.distanceTo(h[i]));
   for (let i = 3; i < sp.length - 3; i++) { const near = (sp[i - 3] + sp[i - 2] + sp[i + 2] + sp[i + 3]) / 4; if (sp[i] > .006 && sp[i] > 3.5 * near && sp[i] - Math.min(sp[i - 1], sp[i + 1]) > .4 * sp[i] && !fades.some(([a, b]) => i / 60 > a && i / 60 < b)) { out.push(`POP ${k} ${(i / 60).toFixed(2)}s ${(sp[i] * 1000).toFixed(0)}mm (during: ${marks.filter(m => m[0] <= i / 60 + .02).slice(-2).map(m => m[1]).join(' + ')})`); if (why) for (let f = i - 3; f <= i + 3; f++) out.push(`   ${f === i ? '>' : ' '} ${(sp[f] * 1000).toFixed(1)}mm ${states[k.split(' ')[0]][f + 1].map(x => typeof x === 'number' ? x.toFixed(3) : x).join(' ')}`); } }
 }
+out.push('SHINS ' + (Object.entries(shins).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
 for (const [n, o] of [['EYES', eyes], ['EAR', ears]]) out.push(`${n} ` + (Object.entries(o).map(([k, v]) => `${k}: ${v[0].toFixed(0)}@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
 if (world.obstacles) out.push('BUMP ' + (Object.entries(bumps).map(([k, v]) => `${k}: ${v.toFixed(0)}cm`).join(' | ') || 'none'));
 out.push('KNOCKS ' + (d.knocks.map(([k, cm]) => `${k}: ${cm.toFixed(1)}cm`).join(' | ') || 'none')); out.push('THRU ' + (Object.entries(thru).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s ${v[2]}`).join(' | ') || 'none')); out.push('PALMS ' + (Object.entries(shake).map(([k, v]) => `${k.split(' ')[0]}: centres ${v[0].toFixed(1)}cm, skin ${v[1].toFixed(1)}cm@${v[2].toFixed(1)}s`).join(' | ') || 'none'));

@@ -74,7 +74,10 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - A replay is the same moment again: whoever was still running off, strolling or driving by when the part began is back there, still going (`saveMoving`). The learner's last turn can be tried again too, before the scene ends. **[look]**
 - Every question has an easier second try and a kind way on for silence. **[check]**
 - Mistakes are never pointed out: the character says it correctly in a natural reply. **[look]**
-- A wrong number is not answered for the learner or guessed at: they are asked to count or say it again ("¡Cuenta, cuenta!", "Otra vez, despacio."), up to twice, and only then is it counted together. **[look]**
+- A wrong number is never answered for the learner or guessed at. They are asked to try again, in other words each time ("¡Cuenta, cuenta!", "Otra vez, despacio.", "Mira bien y cuenta.", "¡Tú puedes!"). Help (counting it together) comes only after five wrong answers in a row to the same question. **[look]**
+- Not being heard is not a mistake: "No te oigo.", "Más alto, por favor.", and they go on listening. **[look]**
+- It is always clear whether the learner stands or sits. Seated, their eyes are where a person in that very seat has them (about 1.2 m up), close to the people they talk to; they see the seat, walk to it and sit down. They leave it only to look at something, then come back to it. **[look]**
+- People sit with their thighs on the seat, the backs of the knees just past its front edge, shins hanging free and feet on the floor: no leg goes into a sofa or a chair. **[check: 0.5 cm]**
 - Someone typing on a phone looks down at the phone the whole time they type, and at the learner while listening. **[check: 35°]**
 - A scene that others will follow ends with praise, not a goodbye. **[look]**
 - Choices are real: what the learner picks is what they get, in first person, in view. **[look]**

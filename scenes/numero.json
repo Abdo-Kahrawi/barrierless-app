@@ -7,6 +7,19 @@
   "camera": {"at": [2.3, 1.6, 1.7], "look": [-0.3, 1.75, -0.5]},
   "actors": {"diego": {"avatar": "Male_Child_01", "eleven": "1tDEBGOo8EqEPApM49eJ", "type": "human", "build": "m", "seat": "sofa", "at": [0, 0, 0], "voice": {"names": ["Eddy", "Juan", "Reed"], "pitch": 1.3, "rate": 0.88}}, "antonio": {"avatar": "Male_Adult_05", "eleven": "ZCh4e9eZSUf41K4cmCEL", "type": "human", "build": "m", "seat": "sillon", "at": [0, 0, 0], "voice": {"names": ["Jorge", "Rocko", "Reed"], "pitch": 0.9, "rate": 0.82}}, "carmen": {"avatar": "Female_Adult_05", "eleven": "RgXx32WYOGrd7gFNifSf", "type": "human", "build": "f", "at": [-2.0, 0, -1.7], "voice": {"names": ["Mónica", "Monica", "Flo"], "pitch": 1.0, "rate": 0.82}, "yaw": 60}},
   "lines": {"diego": [
+    "¡Cuenta, cuenta! 🔢",
+    "Otra vez, despacio. 🐢",
+    "Mira bien y cuenta. 👀",
+    "¡Tú puedes! ¡Cuenta! 💪",
+    "Otra vez, despacio. 🐢",
+    "Número a número. 🔢",
+    "Mira tu número. 📱",
+    "¡Tú puedes! ¡Otra vez! 💪",
+    "¿Cómo? 👂",
+    "No te oigo. 👂",
+    "Más alto, por favor. 🔊",
+    "Te escucho. 🙂",
+    "Mira, es así. ¡Contamos! 🔢",
     "¡Hola! 👋",
     "¡Ven! ¡Ven! 🛋️",
     "¡Hola! 😄",
@@ -81,7 +94,12 @@
     {"do": "parallel", "steps": [{"do": "camera", "look": "diego", "duration": 1.2}, {"do": "say", "who": "diego", "text": "¡Hola, {me}! 👋", "face": "you", "gesture": "wave", "label": {"target": "diego", "word": "hola 👋", "seconds": 3}}]},
     {"do": "parallel", "steps": [
       {"do": "say", "who": "diego", "text": "¡{me}, ven! ¡Ven! 🛋️", "face": "you", "gesture": "beckon", "label": {"target": "diego", "word": "¡ven! 🛋️", "seconds": 3}},
-      {"do": "sequence", "steps": [{"do": "camera", "to": [1.9, 1.6, 0.5], "duration": 1.9}, {"do": "camera", "to": [1.0, 1.5, 0.35], "duration": 1.3}, {"do": "camera", "to": [0.44, 1.1, -0.68], "look": [-0.5, 0.92, -1.35], "duration": 1.6}]}
+      {"do": "sequence", "steps": [
+        {"do": "camera", "to": [1.75, 1.6, 0.75], "look": "sillon1", "duration": 1.5},
+        {"do": "camera", "to": [0.7, 1.6, 0.4], "duration": 1.3},
+        {"do": "camera", "to": [0.28, 1.55, -0.42], "look": [-0.85, 0.92, -1.15], "duration": 1.3},
+        {"do": "camera", "to": [0.61, 1.17, -0.53], "look": [-0.85, 0.92, -1.15], "duration": 1.4}
+      ]}
     ]},
     {"do": "say", "who": "diego", "text": "¡Vamos a contar! 🔢", "face": "you", "gesture": "nod", "label": {"target": "diego", "word": "contar 🔢", "seconds": 3.5}},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
@@ -102,7 +120,7 @@
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "say", "who": "diego", "text": "¡Ahora cuentas tú! 👉", "face": "you", "label": {"target": "diego", "word": "tú cuentas 👉", "seconds": 3}},
-      {"do": "fingerQuiz", "retry": "¡Cuenta, cuenta! 🔢", "who": "diego", "rounds": 3, "text": "¿Cuántos dedos? 🖐️", "again": "¿Y ahora? 🖐️", "label": {"target": "diego", "word": "¿cuántos? 🔢", "seconds": 3}, "record": "you counting fingers"}
+      {"do": "fingerQuiz", "together": "Mira, es así. ¡Contamos! 🔢", "retry": ["¡Cuenta, cuenta! 🔢", "Otra vez, despacio. 🐢", "Mira bien y cuenta. 👀", "¡Tú puedes! ¡Cuenta! 💪"], "unheard": ["¿Cómo? 👂", "No te oigo. 👂", "Más alto, por favor. 🔊", "Te escucho. 🙂"], "who": "diego", "rounds": 3, "text": "¿Cuántos dedos? 🖐️", "again": "¿Y ahora? 🖐️", "label": {"target": "diego", "word": "¿cuántos? 🔢", "seconds": 3}, "record": "you counting fingers"}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "parallel", "steps": [
@@ -115,14 +133,14 @@
       {"do": "parallel", "steps": [{"do": "say", "who": "diego", "text": "Mamá, ¿qué cuentas? 📅", "face": "carmen"}, {"do": "camera", "to": [-0.72, 1.45, -0.95], "look": [-1.9, 1.42, -1.95], "duration": 1.6}]},
       {"do": "say", "who": "carmen", "text": "Cuento los días para la fiesta. 🎉", "face": "you", "label": {"target": "calendario", "word": "cuento los días 📅", "seconds": 3}},
       {"do": "countUp", "who": "carmen", "kind": "dias", "touch": true, "wall": true, "total": "días! 🎉"},
-      {"do": "camera", "to": [0.44, 1.1, -0.68], "look": [-0.5, 0.92, -1.35], "duration": 1.6},
+      {"do": "camera", "to": [0.61, 1.17, -0.53], "look": [-0.85, 0.92, -1.15], "duration": 1.6},
       {"do": "ask", "who": "diego", "text": "¿Qué cuenta mamá? 📅", "retryText": "¿Cuenta los días o el dinero? 📅", "retries": 1, "record": "you saying what she counts", "label": {"target": "carmen", "word": "¿qué cuenta? 🔢", "seconds": 3}, "fallback": "dias", "branches": {"dias": {"match": ["cuenta los días", "los días", "días", "día"], "steps": [{"do": "say", "who": "diego", "text": "¡Mamá cuenta los días! 📅", "face": "you", "label": {"target": "carmen", "word": "ella cuenta 👩", "seconds": 3.5}}]}, "dinero": {"match": ["dinero", "el dinero", "cuenta el dinero"], "steps": [{"do": "say", "who": "diego", "text": "Papá cuenta el dinero. ¡Mamá cuenta los días! 📅", "face": "you", "label": {"target": "carmen", "word": "ella cuenta 👩", "seconds": 3.5}}]}}},
       {"do": "say", "who": "diego", "text": "Mamá y papá cuentan. 👩👨", "face": "you", "label": {"target": "diego", "word": "ellos cuentan 👩👨", "seconds": 3.5}},
       {"do": "parallel", "steps": [{"do": "say", "who": "carmen", "text": "Y vosotros, ¿qué contáis? 👦🙂", "face": "you", "label": {"target": "carmen", "word": "vosotros contáis 👦🙂", "seconds": 3.5}}, {"do": "camera", "look": "carmen", "duration": 1.1}]},
-      {"do": "parallel", "steps": [{"do": "say", "who": "diego", "text": "¡Nosotros contamos todo! 🤝", "face": "you", "label": {"target": "diego", "word": "nosotros contamos 🤝", "seconds": 3.5}}, {"do": "camera", "look": [-0.5, 0.92, -1.35], "duration": 1.1}]}
+      {"do": "parallel", "steps": [{"do": "say", "who": "diego", "text": "¡Nosotros contamos todo! 🤝", "face": "you", "label": {"target": "diego", "word": "nosotros contamos 🤝", "seconds": 3.5}}, {"do": "camera", "look": [-0.85, 0.92, -1.15], "duration": 1.1}]}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
-      {"do": "countThings", "who": "diego", "rounds": 3, "first": "luces", "together": "¡Contamos! 🔢", "retry": "¡Cuenta, cuenta! 🔢", "record": "you counting things", "things": {"luces": {"once": true, "noun": "luces", "f": true, "emoji": "✨", "look": "¡Mira la lámpara! 💡", "at": "lampara", "word": "la lámpara 💡", "ask": "¿Cuántas luces hay? 💡", "camera": {"to": [0.44, 1.1, -0.68], "look": "lampara"}}, "cuadros": {"once": true, "noun": "cuadros", "emoji": "🖼️", "look": "¡Mira los cuadros! 🖼️", "at": "cuadros", "point": "cuadro1", "word": "los cuadros 🖼️", "ask": "¿Cuántos cuadros hay? 🖼️", "camera": {"to": [0.3, 1.35, 0.15], "look": [-0.3, 1.62, -2.0]}}, "jugadores": {"noun": "jugadores", "emoji": "⚽", "look": "¡Mira la tele! ⚽", "at": "tele", "word": "los jugadores ⚽", "ask": "¿Cuántos jugadores hay? ⚽", "camera": {"to": [-1.2, 1.15, 0.42], "look": [-2.78, 0.95, 0.36]}}, "libros": {"visit": true, "noun": "libros", "emoji": "📚", "look": "¡Mira los libros! 📚", "at": "libros", "word": "los libros 📚", "ask": "¿Cuántos libros hay? 📚", "camera": {"to": [0.55, 1.45, -0.75], "look": [0.85, 1.5, -2.0]}}, "muebles": {"once": true, "noun": "muebles", "emoji": "🛋️", "look": "¡Mira los muebles! 🛋️", "at": "muebles", "word": "los muebles 🛋️", "ask": "¿Cuántos muebles hay? 🛋️", "camera": {"to": [2.5, 1.75, 2.2], "look": [-0.35, 0.85, -0.6]}}, "monedas": {"renew": true, "who": "antonio", "noun": "monedas", "f": true, "emoji": "💶", "look": "¡Mira las monedas! 💶", "at": "monedas", "word": "las monedas 💶", "ask": "¿Cuántas monedas hay? 💶", "camera": {"to": [-1.3, 1.24, 0.42], "look": [-1.86, 0.66, 0.0]}}, "dias": {"renew": true, "who": "carmen", "noun": "días", "emoji": "📅", "look": "¡Mira el calendario! 📅", "at": "calendario", "word": "el calendario 📅", "ask": "¿Cuántos días hay hasta la fiesta? 🎉", "asks": {"fiesta": "¿Cuántos días hay hasta la fiesta? 🎉", "cumple": "¿Cuántos días hay hasta el cumpleaños? 🎂", "viaje": "¿Cuántos días hay hasta el viaje? ✈️", "partido": "¿Cuántos días hay hasta el partido? ⚽"}, "camera": {"to": [-0.95, 1.5, -0.85], "look": [-1.85, 1.5, -2.05]}}}, "back": {"to": [0.44, 1.1, -0.68], "look": [-0.5, 0.92, -1.35]}}
+      {"do": "countThings", "who": "diego", "rounds": 3, "first": "luces", "together": "Mira, es así. ¡Contamos! 🔢", "retry": ["¡Cuenta, cuenta! 🔢", "Otra vez, despacio. 🐢", "Mira bien y cuenta. 👀", "¡Tú puedes! ¡Cuenta! 💪"], "unheard": ["¿Cómo? 👂", "No te oigo. 👂", "Más alto, por favor. 🔊", "Te escucho. 🙂"], "record": "you counting things", "things": {"luces": {"once": true, "noun": "luces", "f": true, "emoji": "✨", "look": "¡Mira la lámpara! 💡", "at": "lampara", "word": "la lámpara 💡", "ask": "¿Cuántas luces hay? 💡", "camera": {"to": [0.61, 1.17, -0.53], "look": "lampara"}}, "cuadros": {"once": true, "noun": "cuadros", "emoji": "🖼️", "look": "¡Mira los cuadros! 🖼️", "at": "cuadros", "point": "cuadro1", "word": "los cuadros 🖼️", "ask": "¿Cuántos cuadros hay? 🖼️", "camera": {"to": [0.3, 1.35, 0.15], "look": [-0.3, 1.62, -2.0]}}, "jugadores": {"noun": "jugadores", "emoji": "⚽", "look": "¡Mira la tele! ⚽", "at": "tele", "word": "los jugadores ⚽", "ask": "¿Cuántos jugadores hay? ⚽", "camera": {"to": [-1.2, 1.15, 0.42], "look": [-2.78, 0.95, 0.36]}}, "libros": {"visit": true, "noun": "libros", "emoji": "📚", "look": "¡Mira los libros! 📚", "at": "libros", "word": "los libros 📚", "ask": "¿Cuántos libros hay? 📚", "camera": {"to": [0.55, 1.45, -0.75], "look": [0.85, 1.5, -2.0]}}, "muebles": {"once": true, "noun": "muebles", "emoji": "🛋️", "look": "¡Mira los muebles! 🛋️", "at": "muebles", "word": "los muebles 🛋️", "ask": "¿Cuántos muebles hay? 🛋️", "camera": {"to": [2.5, 1.75, 2.2], "look": [-0.35, 0.85, -0.6]}}, "monedas": {"renew": true, "who": "antonio", "noun": "monedas", "f": true, "emoji": "💶", "look": "¡Mira las monedas! 💶", "at": "monedas", "word": "las monedas 💶", "ask": "¿Cuántas monedas hay? 💶", "camera": {"to": [-1.3, 1.24, 0.42], "look": [-1.86, 0.66, 0.0]}}, "dias": {"renew": true, "who": "carmen", "noun": "días", "emoji": "📅", "look": "¡Mira el calendario! 📅", "at": "calendario", "word": "el calendario 📅", "ask": "¿Cuántos días hay hasta la fiesta? 🎉", "asks": {"fiesta": "¿Cuántos días hay hasta la fiesta? 🎉", "cumple": "¿Cuántos días hay hasta el cumpleaños? 🎂", "viaje": "¿Cuántos días hay hasta el viaje? ✈️", "partido": "¿Cuántos días hay hasta el partido? ⚽"}, "camera": {"to": [-0.95, 1.5, -0.85], "look": [-1.85, 1.5, -2.05]}}}, "back": {"to": [0.61, 1.17, -0.53], "look": [-0.85, 0.92, -1.15]}}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "takePhone", "who": "diego", "object": "movil", "to": "show"},
@@ -140,7 +158,7 @@
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "takePhone", "who": "diego", "object": "movil", "to": "read"},
-      {"do": "tell", "who": "diego", "name": "Tú", "text": "¿Y tu número? 📱", "again": "Otra vez, despacio. 🔢", "label": {"target": "diego", "word": "tu número 📱", "seconds": 3}, "record": "you saying a phone number", "choices": [
+      {"do": "tell", "who": "diego", "name": "Tú", "text": "¿Y tu número? 📱", "retry": ["Otra vez, despacio. 🐢", "Número a número. 🔢", "Mira tu número. 📱", "¡Tú puedes! ¡Otra vez! 💪"], "unheard": ["¿Cómo? 👂", "No te oigo. 👂", "Más alto, por favor. 🔊", "Te escucho. 🙂"], "label": {"target": "diego", "word": "tu número 📱", "seconds": 3}, "record": "you saying a phone number", "choices": [
         [{"who": "diego", "digits": "65", "text": "Seis, cinco."}, {"who": "diego", "digits": "82", "text": "Ocho, dos."}, {"who": "diego", "digits": "13", "text": "Uno, tres."}, {"who": "diego", "digits": "40", "text": "Cuatro, cero."}],
         [
           {"who": "diego", "digits": "67", "text": "Seis, siete."},
