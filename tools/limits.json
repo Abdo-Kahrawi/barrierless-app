@@ -13,6 +13,7 @@
   "tapGapCm": 1.5,
   "phoneInHeadCm": 0.3,
   "typingLookDeg": 35,
+  "fingerInPhoneMm": 1.0,
   "shinInSeatCm": 0.5,
   "backDeg": 20,
   "runTimeoutSeconds": 120,

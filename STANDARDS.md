@@ -58,6 +58,7 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - A taste shows in the whole body at once, on the first bite or sip, with the thing still in the hand: too salty, they pull back, say so and put it down; too hot, they are thrown back, wince, hold the cup away and fan their mouth. Something cold and good goes down in one long drink. **[look]**
 - Coffee steams, visibly, also while it is carried; the dipping chocolate doesn't. **[look]**
 - A head turns round to look at someone, never up and over. **[look]**
+- A phone is held round it, never through it: the hand across its back, the thumb along one edge, the fingertips round the other; the same grip to take it, read it, show it, call and put it down. **[check: 1 mm]**
 - A phone at the ear: earpiece on the ear, screen against the cheek, the other end toward the mouth, fingers round its edge, elbow down. It rests on the skin, never inside the head. **[check: 0.3 cm]**
 - Anyone who calls or answers a call puts the phone to the ear that way, before they speak, and keeps it there until they hang up. **[check]**
 - Paintings, books and furniture are there from the start and never appear or vanish during a visit; only what changes in real life (coins, the calendar, the match on TV) gets a new number. **[look]**
@@ -74,6 +75,7 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - A replay is the same moment again: whoever was still running off, strolling or driving by when the part began is back there, still going (`saveMoving`). The learner's last turn can be tried again too, before the scene ends. **[look]**
 - Every question has an easier second try and a kind way on for silence. **[check]**
 - Mistakes are never pointed out: the character says it correctly in a natural reply. **[look]**
+- People who do the same thing are treated the same: if the learner is asked what the mother does, they are asked what the father does too. **[look]**
 - A wrong number is never answered for the learner or guessed at. They are asked to try again, in other words each time ("¡Cuenta, cuenta!", "Otra vez, despacio.", "Mira bien y cuenta.", "¡Tú puedes!"). Help (counting it together) comes only after five wrong answers in a row to the same question. **[look]**
 - Not being heard is not a mistake: "No te oigo.", "Más alto, por favor.", and they go on listening. **[look]**
 - It is always clear whether the learner stands or sits. Seated, their eyes are where a person in that very seat has them (about 1.2 m up), close to the people they talk to; they see the seat, walk to it and sit down. They leave it only to look at something, then come back to it. **[look]**

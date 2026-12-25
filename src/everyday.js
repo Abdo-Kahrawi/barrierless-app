@@ -286,14 +286,9 @@ export class Everyday extends Rigged {
 
   // Where a phone lies in the right hand: its middle, how it is turned, and which way the screen looks.
   phoneSpot() {
-    const V = THREE.Vector3, h = this.bones.hand_r, w = f => this.fingers.R.find(x => x.f === f && x.j === 0).bone.getWorldPosition(new V()), c = h.getWorldPosition(new V());
-    const F = w(2).sub(c).normalize(), side = w(1).sub(w(4)); side.addScaledVector(F, -side.dot(F)).normalize();
-    const P = side.clone().cross(F).normalize(), top = F.clone().addScaledVector(side, .3).normalize(), x = top.clone().negate().cross(P).negate().normalize();
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, P, x.clone().cross(P)));
-    return { p: c.addScaledVector(F, .1).addScaledVector(P, .036), q, P };
+    const h = this.bones.hand_r;
+    return { p: h.localToWorld(PHONE_GRIP.clone()), q: h.getWorldQuaternion(new THREE.Quaternion()).multiply(PHONE_TURN) };
   }
-  // Where a phone sits at the right ear, in the head bone's space: laid against the skin, worked out once from the
-  // head itself. n points out of the head; q is the phone's own pose (screen +y, earpiece end -z).
   phoneAtEar(o) {
     if (this.earSpot) return this.earSpot;
     const V = THREE.Vector3, H = this.bones.Head, inv = H.getWorldQuaternion(new THREE.Quaternion()).invert(), g = this.group.quaternion;
@@ -612,7 +607,7 @@ export class Everyday extends Rigged {
         if (!this.palmCur[side] || (palmFn && this.wristW[side] < .05)) { this.palmCur[side] = wantP.clone(); this.palmCur[side].v = new THREE.Vector3(); }
         springV(this.palmCur[side], wantP, dt, 10);
         const P = _b.copy(this.palmCur[side]).applyQuaternion(this.group.quaternion).normalize();
-        const Pp = P.clone().addScaledVector(A, -P.dot(A));
+        const Pp = P.clone().addScaledVector(A, -P.dot(A)), P0 = P.clone();
         // where the palm faces round the forearm. When the wanted direction swings past the forearm's own
         // line this flips to the other side, so it may only turn so fast: the hand rolls over, never snaps
         const back = _qd.copy(this.group.quaternion).invert();
@@ -654,18 +649,34 @@ export class Everyday extends Rigged {
           const F = _a.copy(this.ax[`lowerarm_${s}`]).applyQuaternion(_qa).normalize();
           // round a glass: the wrist bends so the hand is square to it (the fingers wrap level, thumb side up)
           const gx = this.gripAxis[side]?.() || (this.resting[side] ? new THREE.Vector3(0, 1, 0) : null);   // (resting: level with the table)
-          if (gx) this.axisCur[side] = gx.clone().applyQuaternion(back);
+          const fl = this.flatW ||= { L: 0, R: 0 }; spring(fl, side, /^phone/.test(this.handPose[side]) ? 1 : 0, dt, 9);      // a phone lies in the hand just so: the wrist turns both ways for it
+          if (gx) {
+            const g1 = gx.clone().applyQuaternion(back), cur = this.axisCur[side];
+            // (with a phone the wrist turns over from one use to the next: it turns, it doesn't snap)
+            if (cur && this.axisW[side] > .05 && fl[side] > .02) { if (cur.dot(g1) < -.95) cur.x += .1; cur.v ||= new THREE.Vector3(); springV(cur, g1, dt, 10); if (cur.lengthSq() > .01) cur.normalize(); }
+            else this.axisCur[side] = g1;
+          }
           spring(this.axisW, side, gx ? 1 : 0, dt, 9);
           if (this.axisW[side] > .001 && this.axisCur[side]) {
             const X = this.axisCur[side].clone().applyQuaternion(this.group.quaternion);
-            const sq = F.clone().addScaledVector(X, -F.dot(X));
-            if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); const mb = this.bendMax ||= { L: 1, R: 1 }; spring(mb, side, this.gripBend?.[side] ?? 1, dt, 9); F.lerp(sq, this.axisW[side] * Math.min(1, mb[side] / Math.max(an, 1e-3))).normalize(); }
+            const sq = F.clone().addScaledVector(X, -F.dot(X)); if (sq.lengthSq() > 1e-4) sq.normalize();
+            if (fl[side] > .001) sq.lerp(new THREE.Vector3().crossVectors(P0, X).multiplyScalar(side === 'R' ? 1 : -1), fl[side]);
+            if (sq.lengthSq() > .02) { sq.normalize(); const an = F.angleTo(sq); const mb = this.bendMax ||= { L: 1, R: 1 }; spring(mb, side, fl[side] > .5 ? 1.3 : this.gripBend?.[side] ?? 1, dt, 9); F.lerp(sq, this.axisW[side] * Math.min(1, mb[side] / Math.max(an, 1e-3))).normalize(); }
           }
           if (this.flick?.[side]) F.applyAxisAngle(new THREE.Vector3().crossVectors(F, Pp).normalize(), this.flick[side] * w);      // the wrist bends toward the palm (-: back), as when knocking
-          const Py = Pp.clone().addScaledVector(F, -Pp.dot(F)).normalize();
+          const Pw = fl[side] > .001 ? Pp.clone().lerp(P0, this.axisW[side] * fl[side]) : Pp, Py = Pw.clone().addScaledVector(F, -Pw.dot(F)).normalize();
           const Z = new THREE.Vector3().crossVectors(F, Py);
           _m.makeBasis(F, Py, Z);
           const want = new THREE.Quaternion().setFromRotationMatrix(_m);
+          // With a phone, and until the hand has come to rest after it, the wrist turns no faster than a wrist does (it
+          // gathers speed, too): from the ear to the sofa the wanted direction can swing right round in a moment.
+          const wt = (this.wristTurn ||= {})[side] ||= { q: null, rate: 0, on: false };
+          if (fl[side] > .02) wt.on = true;
+          if (wt.on && wt.q && w > .05) {
+            const to = want.clone().premultiply(back), left = wt.q.angleTo(to), most = Math.min(9, wt.rate + 45 * dt, 2 + left * 9);
+            if (left > most * dt) { wt.q.rotateTowards(to, most * dt); wt.rate = most; } else { wt.q.copy(to); wt.rate = left / dt; if (fl[side] < .02) wt.on = false; }
+            want.copy(wt.q).premultiply(this.group.quaternion);
+          } else { wt.q = want.clone().premultiply(back); wt.rate = 0; }
           const local = _qc.copy(_qa).invert().multiply(want);
           // turn the hand from its animated pose to the wanted one by w. When the two are about half a turn apart
           // the shorter way round can change from one frame to the next: keep going the way it was going.
@@ -725,7 +736,7 @@ export class Everyday extends Rigged {
 
   // The skin of one part of the body (vertices that hang mostly from its bones), as points in the world now.
   skin(part) {
-    const re = { torso: /Spine|Pelvis/, shinL: /L_(Calf|Foot|Toe)/, shinR: /R_(Calf|Foot|Toe)/, palmR: /R_Hand$/, head: /Head|Jaw|Lid|Eye|Lip|Cheek|Brow|Nose|Mouth|Tongue/i }[part], list = (this.skins ||= {})[part] ||= (() => {
+    const re = { torso: /Spine|Pelvis/, handR: /R_(Hand|Finger)/, shinL: /L_(Calf|Foot|Toe)/, shinR: /R_(Calf|Foot|Toe)/, palmR: /R_Hand$/, head: /Head|Jaw|Lid|Eye|Lip|Cheek|Brow|Nose|Mouth|Tongue/i }[part], list = (this.skins ||= {})[part] ||= (() => {
       const out = [];
       this.group.traverse(m => {
         if (!m.isSkinnedMesh) return;
@@ -787,11 +798,16 @@ export class Everyday extends Rigged {
       const off = this[`hand${side}`].getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3()));
       if (!Number.isFinite(off.x + off.y + off.z) ) continue;
       const q = hand.getWorldQuaternion(new THREE.Quaternion());
+      const lock = side === 'R' && this.phone?.lock || 0;                 // a phone resting on the ear: the hand is exactly where that phone needs it
       // (a small correction from where the arm is now, its elbow staying on the same side: solving afresh would
       // count a half-released arm's guidance twice, and jerk it)
       const S = b[`upperarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
       const elbow = b[`lowerarm_${side.toLowerCase()}`].getWorldPosition(new THREE.Vector3()).sub(S).applyQuaternion(this.group.quaternion.clone().invert());
       const to = hand.getWorldPosition(new THREE.Vector3()).addScaledVector(off.sub(was.off), -was.w);
+      if (lock) {
+        const o = this.phone.o, qp = o.getWorldQuaternion(new THREE.Quaternion()).multiply(PHONE_TURN.clone().invert()), cm = hand.getWorldScale(new THREE.Vector3()).x;
+        q.slerp(qp, lock); to.lerp(o.getWorldPosition(new THREE.Vector3()).sub(PHONE_GRIP.clone().multiplyScalar(cm).applyQuaternion(qp)), lock);
+      }
       super.solveArm(side, to, elbow, 1);
       hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
       hand.updateMatrixWorld(true);
@@ -860,6 +876,9 @@ Everyday.prototype.updateExpression = function (dt, time) {
 // Hand-local directions (3ds Max biped): x runs along the fingers, +y is the palm side
 // (fingers curl about +z toward +y). Units are the model's centimetres.
 const PALM = new THREE.Vector3(0, 1, 0), GRIP_OUT = 4.6;
+// How a phone is held, whatever for: the hand across its back, the thumb along one edge and pointing to its top, the
+// fingertips round the other edge. Its middle seen from the hand (cm), and its turn: worked out so that no skin is inside it.
+const PHONE_GRIP = new THREE.Vector3(8.2, 3.7, 1.5), PHONE_TURN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)));
 const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _qd = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
 // Finger curl (radians) per finger [thumb, index, middle, ring, pinky] and joint [base, mid, tip]; thumb spread in s.
@@ -888,8 +907,8 @@ export const HAND_POSES = {
   n3: { c: [[.5, .5, .4], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [1.25, 1.6, 1.05]], s: -.3 },
   n4: { c: [[.5, .5, .4], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02]], s: -.3 },
   n5: { c: [[-.1, 0, 0], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02]], s: .1 },
-  phoneEar: { c: [[.05, .3, .3], [.12, .3, .2], [.2, .5, .35], [.25, .6, .4], [.3, .65, .45]], s: -.05 },     // held against the ear: the fingers bent round its edge
-  phone: { c: [[-.05, .3, .35], [.04, .1, .1], [.05, .1, .1], [.06, .12, .1], [.1, .16, .12]], s: -.1 },     // a phone lying on the fingers, the thumb along its edge
+  phone: { c: [[.63, .57, .62], [.07, .46, 0], [-.21, .68, .57], [-.16, .35, .54], [-.3, .37, .12]], s: -.6 },     // round a phone (PHONE_GRIP)
+  phoneOpen: { c: [[.63, .57, .62], [-.1, .1, .05], [-.15, .1, .05], [-.15, .1, .05], [-.3, .1, .03]], s: -.6 },     // about to take it, or just let go: the thumb already beside its edge
   thumbsUp: { c: [[-.2, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]], s: -.3 },
 };
 

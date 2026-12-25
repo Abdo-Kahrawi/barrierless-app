@@ -234,6 +234,7 @@ export function buildLiving(scene) {
   const set = (kind, stem, n) => { count[kind] = { n, names: names(stem, n) }; };
   // other coins on the table; another month with another special day in it
   const renew = (kind, what) => {
+    if (kind === 'jugadores') set('jugadores', 'jugador', playing = some(4, 10, count.jugadores?.n));
     if (kind === 'monedas') { set('monedas', 'moneda', some(4, 8, count.monedas?.n)); for (let k = 1; k <= 8; k++) objects[`moneda${k}`].visible = k <= count.monedas.n; }
     if (kind === 'dias') {
       set('dias', 'dia', some(4, 8, count.dias?.n)); today = 6 + Math.floor(Math.random() * 10);
@@ -249,7 +250,7 @@ export function buildLiving(scene) {
     if (first) set('cuadros', 'cuadro', 6);
     if (first) set('libros', 'libro', some(4, 10)); for (let k = 1; k <= 10; k++) objects[`libro${k}`].visible = k <= count.libros.n;
     renew('monedas'); renew('dias', first ? null : 'fiesta');
-    set('jugadores', 'jugador', playing = some(4, 10, count.jugadores?.n));
+    set('jugadores', 'jugador', playing = some(4, 7, count.jugadores?.n));      // (few enough for the father to count aloud)
     spots = Array.from({ length: 10 }, (_, k) => [90 + (k % 5) * 147, k < 5 ? 125 : 310]).map(p => [p, Math.random()]).sort((a, b) => a[1] - b[1]).map(p => p[0]);
     count.luces = { n: 6, names: LUCES };
     count.muebles = { n: 7, names: ['sofa', 'sillon1', 'sillon2', 'mesa', 'mesita', 'mueble', 'libreria'] };

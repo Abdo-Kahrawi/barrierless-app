@@ -367,8 +367,10 @@ export class Director {
     const a = this.actors[s.who], names = this.counted(s.kind);
     const V = THREE.Vector3, at = new V(); let started = false;
     if (s.touch) { a.handPose.R = 'point'; if (s.wall) this.faceTo(a, names[names.length >> 1]); await this.wait(s.wall ? 1 : .3); }      // (the finger is out before the arm sets off)
+    if (s.point) { this.point(a, s.point); await this.wait(.8); }          // (too far to touch: pointing at it, looking from one to the next)
     for (const [i, name] of names.entries()) {
       const to = this.pos(name);
+      if (s.point) a.look = () => this.pos(name);
       if (s.touch) {
         a.look = () => this.pos(name);
         if (!started) {
@@ -384,13 +386,15 @@ export class Director {
       if (s.touch) a.tapping = { name, at };                             // (measured: tools/play.html)
       const o = this.world.objects[name];
       this.tween(1, k => o.userData.glow?.(Math.sin(Math.min(1, k * 1.2) * Math.PI)));
-      await this.do_say({ who: s.who, text: this.number(i + 1, s.f) + '.', face: s.touch ? null : 'you', after: .05, smile: 0, keepLook: s.touch,
+      await this.do_say({ who: s.who, text: this.number(i + 1, s.f) + '.', face: s.touch || s.point ? null : 'you', after: .05, smile: 0, keepLook: s.touch || !!s.point,
         label: { target: name, word: `${this.numberKey(i + 1)} ${this.number(i + 1, s.f, true)}`, seconds: 1.1 } });
     }
     if (s.touch) { a.tapping = null; a.release('R'); await this.wait(.3); }
+    if (s.point) { this.relaxArm(a); await this.wait(.2); }
     if (s.total) await this.do_say({ who: s.who, text: `¡${this.number(names.length)} ${s.total}`, face: 'you', gesture: 'nod' });
   }
   // How many are there of ...? A few kinds of things each time; watched again, it goes on to other things.
+  do_renew(s) { this.world.renew(s.kind); }                             // a new number of them (what changes in real life: players, coins)
   async do_countThings(s) {
     // Things whose number never changes (once) are asked about once and never again, not even on another visit: the
     // second time it would be memory. Coins and calendar days are new each time they come up (renew).
@@ -423,21 +427,21 @@ export class Director {
   async do_takePhone(s) {
     const a = this.actors[s.who], o = this.world.objects[s.object], V = THREE.Vector3;
     const home = { p: o.position.clone(), q: o.quaternion.clone(), parent: o.parent };
-    const over = () => a.palmOn('R', o.getWorldPosition(new V()).add(new V(0, .006, 0)));
+    const over = () => o.getWorldPosition(new V()).add(a.phoneOff || new V());      // (the hand where it will hold the phone from)
     let high = .09;
     a.look = () => o.getWorldPosition(new V());
     a.setIK('R', () => over().add(new V(0, high, 0)), [-.25, -.35, -1]);
-    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 1, 0); a.handPose.R = 'open';      // (elbow behind, hand level: the fingers know which way to point)
+    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 0, -1).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); a.handPose.R = 'phoneOpen';      // (palm on its back, the thumb toward its top)
     await this.wait(.6);
     await this.tween(.35, k => { high = .09 * (1 - k); });
+    a.phone = { o, home, name: s.object, lock: 0 }; o.userData.held = true;
+    await this.tween(.15, k => { a.phone.lock = k; });                 // the hand is exactly over it before the fingers close
     a.handPose.R = 'phone';
-    await this.wait(.25);
-    a.bones.hand_r.attach(o);                                          // from now on it goes where the hand goes
-    a.phone = { o, home, name: s.object }; o.userData.held = true;
+    await this.wait(.3);
+    a.bones.hand_r.attach(o); a.phone.lock = 0;                        // from now on it goes where the hand goes
     // it lies face down: the palm has it by its back already, and turning the hand over turns the screen up
     this.phoneTo(a, s.to || 'read');
     const p0 = o.position.clone(), q0 = o.quaternion.clone(), h = a.bones.hand_r;
-    a.phone.under = { p: p0.clone(), q: q0.clone() };                  // how it lay under the palm: it goes back to that to be put down
     await this.tween(.8, k => {
       const g = this.phoneInHand(a), inv = h.getWorldQuaternion(new THREE.Quaternion()).invert();
       o.position.lerpVectors(p0, h.worldToLocal(g.p), k); o.quaternion.slerpQuaternions(q0, inv.multiply(g.q), k);
@@ -451,25 +455,33 @@ export class Director {
     if (to === 'ear') {
       // The earpiece on the ear, the screen against the cheek, the other end toward the corner of the mouth. The
       // hand comes in from the side; once there, the phone keeps still against the head and the hand goes with it.
-      const ear = a.phoneAtEar(p.o), H = a.bones.Head; let off = .09;
+      const ear = a.phoneAtEar(p.o), H = a.bones.Head; let off = .17;      // (well to the side of the head until it is turned the right way, then in)
       const place = () => ({ p: H.localToWorld(ear.p.clone()), n: ear.n.clone().applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion())) });
-      a.setIK('R', () => { const e = place(); return e.p.addScaledVector(e.n, off).add(a.phoneOff || new V()); }, [-.45, -1, .3]);
+      a.setIK('R', () => { const e = place(); return e.p.addScaledVector(e.n, off).add(a.phoneOff || new V()); }, [-.5, -1, -.35]);
       a.palm.R = () => place().n.negate();
+      a.gripAxis.R = () => new V(0, 0, -1).applyQuaternion(ear.q).applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion()));      // the hand lies across it, the thumb toward the ear end
       a.look = () => this.pos('you');
-      (async () => {
-        await this.wait(.35);
+      (async () => {                                                   // in the hand all the way to the ear; there it rests on the head, and the hand keeps to it
+        await this.wait(.65);
+        if (p.no !== turnNo) return;
+        await this.tween(.5, k => { if (p.no === turnNo) off = .17 * (1 - k); });
+        await this.wait(.1);
         if (p.no !== turnNo) return;
         H.attach(p.o); p.at = 'ear';
-        const p0 = p.o.position.clone(), q0 = p.o.quaternion.clone(), s0 = off, cm = H.getWorldScale(new V()).x;
-        await this.tween(.5, k => { if (p.no !== turnNo) return; off = s0 * (1 - k); p.o.position.lerpVectors(p0, ear.p.clone().addScaledVector(ear.n, off / cm), k); p.o.quaternion.slerpQuaternions(q0, ear.q, k); });
+        const p0 = p.o.position.clone(), q0 = p.o.quaternion.clone();
+        await this.tween(.25, k => { if (p.no !== turnNo) return; p.lock = k; p.o.position.lerpVectors(p0, ear.p, k); p.o.quaternion.slerpQuaternions(q0, ear.q, k); });
       })();
     } else {
-      const show = to === 'show', spot = a.shoulderWorld('R').add(turn(show ? new V(.02, -.03, .3) : new V(.1, -.09, .27)));
-      a.setIK('R', () => spot.clone(), [-.55, -1, -.1]);
-      a.palm.R = show ? () => this.pos('you').sub(spot).normalize() : () => head().sub(spot).normalize();
+      const show = to === 'show', spot = a.shoulderWorld('R').add(turn(show ? new V(-.1, -.02, .27) : new V(.1, -.09, .27)));
+      a.setIK('R', () => spot.clone(), show ? [.1, -1, -.1] : [-.55, -1, -.1]);
+      a.palm.R = show ? () => this.pos('you').sub(spot).setY(0).normalize().multiplyScalar(.7).add(turn(new V(1, 0, 0))).normalize() : () => head().sub(spot).normalize();
+      // (shown: the hand upright as for a handshake, the screen turned toward you as far as a wrist goes)
+      // the thumb points to the top of the phone: up when it is shown, away from the reader (and a little up) when it is read
+      a.gripAxis.R = show ? () => new V(0, 1, 0) : () => { const n = head().sub(spot).normalize(), f = turn(new V(-.25, 0, 1)); return f.addScaledVector(n, -f.dot(n)).normalize(); };
       a.look = show ? () => this.pos('you') : () => this.phoneSeen(a);
     }
-    a.handPose.R = to === 'ear' ? 'phoneEar' : 'phone';
+    a.handPose.R = 'phone';
+    if (to !== 'ear' && p) p.lock = 0;
     if (to !== 'ear' && p?.at === 'ear') {                             // away from the ear: it goes back to lying in the hand
       h.attach(p.o); p.at = null;
       const p0 = p.o.position.clone(), q0 = p.o.quaternion.clone();
@@ -482,20 +494,16 @@ export class Director {
     const { o, home } = a.phone, h = a.bones.hand_r;
     a.look = () => home.p.clone();
     let high = .13;
-    a.setIK('R', () => a.palmOn('R', home.p.clone().add(new V(0, .006 + high, 0))), [-.25, -.35, -1]);
-    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 1, 0);
-    // it turns over under the palm while the hand is still in the air, then goes straight down, flat
-    const { p: pu, q: qu } = a.phone.under, p0 = o.position.clone(), q0 = o.quaternion.clone();
-    await this.tween(.9, k => {
-      o.position.lerpVectors(p0, pu, k); o.quaternion.slerpQuaternions(q0, qu, k);
-    });
-    await this.tween(.45, k => {
-      high = .13 * (1 - k);
-      const w = h.worldToLocal(home.p.clone().add(new V(0, high, 0))), q = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(home.q);
-      o.position.lerpVectors(pu, w, k); o.quaternion.slerpQuaternions(qu, q, k);
-    });
-    home.parent.attach(o); o.position.copy(home.p); o.quaternion.copy(home.q);
-    o.userData.held = false; a.phone = null; this.audio.clink?.();
+    a.setIK('R', () => home.p.clone().add(a.phoneOff || new V()).add(new V(0, high, 0)), [-.25, -.35, -1]);
+    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 0, -1).applyQuaternion(home.q);
+    // the hand turns over, the phone in it, while still in the air; then straight down, flat
+    await this.wait(.9);
+    await this.tween(.45, k => { high = .13 * (1 - k); });
+    home.parent.attach(o);
+    const p0 = o.position.clone(), q0 = o.quaternion.clone();
+    await this.tween(.15, k => { a.phone.lock = k; o.position.lerpVectors(p0, home.p, k); o.quaternion.slerpQuaternions(q0, home.q, k); });      // (the last few millimetres: the hand goes with it)
+    this.audio.clink?.(); a.handPose.R = 'phoneOpen'; await this.wait(.3);
+    o.userData.held = false; a.phone = null; a.gripAxis.R = () => new V(0, 1, 0);
     await this.letGo(a, o);
     a.release('R'); a.look = null;
   }
@@ -577,6 +585,8 @@ export class Director {
     on = false; this.audio.ringStop?.();
     this.ui.phone({ mode: 'talking', name: s.name, digits: s.digits });
     if (mine) { this.phoneTo(a, 'ear'); await this.wait(.8); }
+    for (let i = 0; i < 30 && a.phone?.at !== 'ear'; i++) await this.wait(.1);      // nobody speaks before the phone is at the ear
+    await this.wait(.25);
     a.onCall = true;                                                   // (at the ear until they hang up)
     await this.run(s.steps || []);
     a.onCall = false;
