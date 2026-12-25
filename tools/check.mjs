@@ -152,6 +152,8 @@ function judge(log) {
     if (l.startsWith('TAPS ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: ([\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.tapGapCm) fail.push(`counting with a finger that doesn't reach it: ${m}`); }
     if (l.startsWith('FLICKER ') && !l.endsWith(' none')) for (const m of l.slice(8).split(' | ')) fail.push(`two surfaces in the same place flicker: ${m}`);
     if (l.startsWith('INHEAD ')) for (const m of l.slice(7).split(' | ')) { const cm = +(m.match(/: (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.phoneInHeadCm) fail.push(`a phone goes into the head: ${m}`); }
+    if (l.startsWith('EYES ')) for (const m of l.slice(5).split(' | ')) if (+(m.match(/: (\d+)@/)?.[1] || 0) > LIMITS.typingLookDeg) fail.push(`someone typing on a phone does not look at it (degrees off): ${m}`);
+    if (l.startsWith('EAR ')) for (const m of l.slice(4).split(' | ')) if (+(m.match(/: (\d+)@/)?.[1] || 0) > 0) fail.push(`on a call without the phone at the ear: ${m}`);
     if (l.startsWith('PALMS ')) for (const m of l.slice(6).split(' | ')) { const cm = +(m.match(/skin (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.palmGapCm) fail.push(`palms do not meet in a handshake: ${m}`); }
     if (l.startsWith('MISS ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: ([\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.missCm) fail.push(`hand does not reach what it holds: ${m}`); }
     if (l.startsWith('BACK ')) for (const m of l.slice(5).split(' | ')) { const x = m.match(/^(\S+) max: (-?\d+)$/); if (x && +x[2] > LIMITS.backDeg) fail.push(`${x[1]} slumps over the table: ${x[2]}° (at most ${LIMITS.backDeg}°)`); }

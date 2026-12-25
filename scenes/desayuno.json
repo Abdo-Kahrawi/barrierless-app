@@ -88,14 +88,14 @@
 
       {"do": "say", "who": "diego", "text": "Mamá, ¿y tú? ¿Qué comes?", "face": "carmen", "label": {"target": "diego", "word": "¿qué comes? 🍽️", "seconds": 3}},
       {"do": "say", "who": "carmen", "text": "Yo como una tostada 🍞 con tomate 🍅.", "face": "diego", "label": {"target": "tostada", "word": "una tostada 🍞", "seconds": 3.5}},
-      {"do": "taste", "who": "carmen", "object": "tostada", "bites": 2, "show": 1.6},
-      {"do": "say", "who": "carmen", "text": "¡Uf! Está muy salada 🧂.", "face": "antonio", "gesture": "shake", "label": {"target": "sal", "word": "salada 🧂", "seconds": 3.5}},
+      {"do": "taste", "who": "carmen", "object": "tostada", "bites": 1, "steps": [
+        {"do": "say", "who": "carmen", "text": "¡Uf! Está muy salada 🧂.", "tone": "surprised, displeased, disgusted by how salty it is", "smile": 0, "face": "antonio", "label": {"target": "sal", "word": "salada 🧂", "seconds": 3.5}}]},
       {"do": "say", "who": "antonio", "text": "¡Ja, ja! ¡Mucha sal! 🧂", "face": "carmen", "gesture": "laugh", "label": {"target": "sal", "word": "la sal 🧂", "seconds": 3}}
     ]},
     {"do": "part", "people": ["carmen", "antonio", "diego"], "steps": [
       {"do": "drink", "who": "antonio", "object": "cafe", "hot": true, "sips": 1, "steps": [
         {"do": "say", "who": "antonio", "text": "¡Ay! El café ☕ está muy caliente 🔥.", "tone": "gasps, startled, just burnt his tongue, surprised it is so hot", "smile": 0, "face": "carmen", "label": {"target": "cafe", "word": "caliente 🔥", "seconds": 3.5}}]},
-      {"do": "drink", "who": "diego", "object": "zumo"},
+      {"do": "drink", "who": "diego", "object": "zumo", "gulp": 0.5},
       {"do": "say", "who": "diego", "text": "Y el zumo 🍊 está frío 🧊. ¡Qué rico! 😋", "face": "antonio", "label": {"target": "zumo", "word": "frío 🧊", "seconds": 3.5}}
     ]},
     {"do": "part", "people": ["carmen", "antonio", "diego"], "steps": [

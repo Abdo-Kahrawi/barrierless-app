@@ -32,19 +32,7 @@
     "¡Ocho! ¡Muy bien! 😄",
     "¡Nueve! ¡Muy bien! 😄",
     "¡Diez! ¡Muy bien! 😄",
-    "¿Uno o dos? 🔢",
-    "¿Dos o tres? 🔢",
-    "¿Tres o cuatro? 🔢",
-    "¿Cuatro o cinco? 🔢",
-    "¿Cinco o seis? 🔢",
-    "¿Seis o siete? 🔢",
-    "¿Siete u ocho? 🔢",
-    "¿Ocho o nueve? 🔢",
-    "¿Nueve o diez? 🔢",
     "¡Seis luces! ¡Muy bien! ✨",
-    "¡Tres cuadros! ¡Muy bien! 🖼️",
-    "¡Cuatro cuadros! ¡Muy bien! 🖼️",
-    "¡Cinco cuadros! ¡Muy bien! 🖼️",
     "¡Seis cuadros! ¡Muy bien! 🖼️",
     "¡Cuatro jugadores! ¡Muy bien! ⚽",
     "¡Cinco jugadores! ¡Muy bien! ⚽",
@@ -114,7 +102,7 @@
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "say", "who": "diego", "text": "¡Ahora cuentas tú! 👉", "face": "you", "label": {"target": "diego", "word": "tú cuentas 👉", "seconds": 3}},
-      {"do": "fingerQuiz", "who": "diego", "rounds": 3, "text": "¿Cuántos dedos? 🖐️", "again": "¿Y ahora? 🖐️", "label": {"target": "diego", "word": "¿cuántos? 🔢", "seconds": 3}, "record": "you counting fingers"}
+      {"do": "fingerQuiz", "retry": "¡Cuenta, cuenta! 🔢", "who": "diego", "rounds": 3, "text": "¿Cuántos dedos? 🖐️", "again": "¿Y ahora? 🖐️", "label": {"target": "diego", "word": "¿cuántos? 🔢", "seconds": 3}, "record": "you counting fingers"}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "parallel", "steps": [
@@ -134,7 +122,7 @@
       {"do": "parallel", "steps": [{"do": "say", "who": "diego", "text": "¡Nosotros contamos todo! 🤝", "face": "you", "label": {"target": "diego", "word": "nosotros contamos 🤝", "seconds": 3.5}}, {"do": "camera", "look": [-0.5, 0.92, -1.35], "duration": 1.1}]}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
-      {"do": "countThings", "who": "diego", "rounds": 3, "first": "luces", "together": "¡Contamos! 🔢", "record": "you counting things", "things": {"luces": {"once": true, "noun": "luces", "f": true, "emoji": "✨", "look": "¡Mira la lámpara! 💡", "at": "lampara", "word": "la lámpara 💡", "ask": "¿Cuántas luces hay? 💡", "camera": {"to": [0.44, 1.1, -0.68], "look": "lampara"}}, "cuadros": {"noun": "cuadros", "emoji": "🖼️", "look": "¡Mira los cuadros! 🖼️", "at": "cuadros", "point": "cuadro1", "word": "los cuadros 🖼️", "ask": "¿Cuántos cuadros hay? 🖼️", "camera": {"to": [0.3, 1.35, 0.15], "look": [-0.3, 1.62, -2.0]}}, "jugadores": {"noun": "jugadores", "emoji": "⚽", "look": "¡Mira la tele! ⚽", "at": "tele", "word": "los jugadores ⚽", "ask": "¿Cuántos jugadores hay? ⚽", "camera": {"to": [-1.2, 1.15, 0.42], "look": [-2.78, 0.95, 0.36]}}, "libros": {"noun": "libros", "emoji": "📚", "look": "¡Mira los libros! 📚", "at": "libros", "word": "los libros 📚", "ask": "¿Cuántos libros hay? 📚", "camera": {"to": [0.55, 1.45, -0.75], "look": [0.85, 1.5, -2.0]}}, "muebles": {"once": true, "noun": "muebles", "emoji": "🛋️", "look": "¡Mira los muebles! 🛋️", "at": "muebles", "word": "los muebles 🛋️", "ask": "¿Cuántos muebles hay? 🛋️", "camera": {"to": [2.5, 1.75, 2.2], "look": [-0.35, 0.85, -0.6]}}, "monedas": {"renew": true, "who": "antonio", "noun": "monedas", "f": true, "emoji": "💶", "look": "¡Mira las monedas! 💶", "at": "monedas", "word": "las monedas 💶", "ask": "¿Cuántas monedas hay? 💶", "camera": {"to": [-1.3, 1.24, 0.42], "look": [-1.86, 0.66, 0.0]}}, "dias": {"renew": true, "who": "carmen", "noun": "días", "emoji": "📅", "look": "¡Mira el calendario! 📅", "at": "calendario", "word": "el calendario 📅", "ask": "¿Cuántos días hay hasta la fiesta? 🎉", "asks": {"fiesta": "¿Cuántos días hay hasta la fiesta? 🎉", "cumple": "¿Cuántos días hay hasta el cumpleaños? 🎂", "viaje": "¿Cuántos días hay hasta el viaje? ✈️", "partido": "¿Cuántos días hay hasta el partido? ⚽"}, "camera": {"to": [-0.95, 1.5, -0.85], "look": [-1.85, 1.5, -2.05]}}}, "back": {"to": [0.44, 1.1, -0.68], "look": [-0.5, 0.92, -1.35]}}
+      {"do": "countThings", "who": "diego", "rounds": 3, "first": "luces", "together": "¡Contamos! 🔢", "retry": "¡Cuenta, cuenta! 🔢", "record": "you counting things", "things": {"luces": {"once": true, "noun": "luces", "f": true, "emoji": "✨", "look": "¡Mira la lámpara! 💡", "at": "lampara", "word": "la lámpara 💡", "ask": "¿Cuántas luces hay? 💡", "camera": {"to": [0.44, 1.1, -0.68], "look": "lampara"}}, "cuadros": {"once": true, "noun": "cuadros", "emoji": "🖼️", "look": "¡Mira los cuadros! 🖼️", "at": "cuadros", "point": "cuadro1", "word": "los cuadros 🖼️", "ask": "¿Cuántos cuadros hay? 🖼️", "camera": {"to": [0.3, 1.35, 0.15], "look": [-0.3, 1.62, -2.0]}}, "jugadores": {"noun": "jugadores", "emoji": "⚽", "look": "¡Mira la tele! ⚽", "at": "tele", "word": "los jugadores ⚽", "ask": "¿Cuántos jugadores hay? ⚽", "camera": {"to": [-1.2, 1.15, 0.42], "look": [-2.78, 0.95, 0.36]}}, "libros": {"visit": true, "noun": "libros", "emoji": "📚", "look": "¡Mira los libros! 📚", "at": "libros", "word": "los libros 📚", "ask": "¿Cuántos libros hay? 📚", "camera": {"to": [0.55, 1.45, -0.75], "look": [0.85, 1.5, -2.0]}}, "muebles": {"once": true, "noun": "muebles", "emoji": "🛋️", "look": "¡Mira los muebles! 🛋️", "at": "muebles", "word": "los muebles 🛋️", "ask": "¿Cuántos muebles hay? 🛋️", "camera": {"to": [2.5, 1.75, 2.2], "look": [-0.35, 0.85, -0.6]}}, "monedas": {"renew": true, "who": "antonio", "noun": "monedas", "f": true, "emoji": "💶", "look": "¡Mira las monedas! 💶", "at": "monedas", "word": "las monedas 💶", "ask": "¿Cuántas monedas hay? 💶", "camera": {"to": [-1.3, 1.24, 0.42], "look": [-1.86, 0.66, 0.0]}}, "dias": {"renew": true, "who": "carmen", "noun": "días", "emoji": "📅", "look": "¡Mira el calendario! 📅", "at": "calendario", "word": "el calendario 📅", "ask": "¿Cuántos días hay hasta la fiesta? 🎉", "asks": {"fiesta": "¿Cuántos días hay hasta la fiesta? 🎉", "cumple": "¿Cuántos días hay hasta el cumpleaños? 🎂", "viaje": "¿Cuántos días hay hasta el viaje? ✈️", "partido": "¿Cuántos días hay hasta el partido? ⚽"}, "camera": {"to": [-0.95, 1.5, -0.85], "look": [-1.85, 1.5, -2.05]}}}, "back": {"to": [0.44, 1.1, -0.68], "look": [-0.5, 0.92, -1.35]}}
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "takePhone", "who": "diego", "object": "movil", "to": "show"},
@@ -152,24 +140,19 @@
     ]},
     {"do": "part", "people": ["diego", "antonio", "carmen"], "steps": [
       {"do": "takePhone", "who": "diego", "object": "movil", "to": "read"},
-      {"do": "tell", "who": "diego", "name": "Tú", "text": "¿Y tu número? 📱", "label": {"target": "diego", "word": "tu número 📱", "seconds": 3}, "record": "you saying a phone number", "choices": [
+      {"do": "tell", "who": "diego", "name": "Tú", "text": "¿Y tu número? 📱", "again": "Otra vez, despacio. 🔢", "label": {"target": "diego", "word": "tu número 📱", "seconds": 3}, "record": "you saying a phone number", "choices": [
+        [{"who": "diego", "digits": "65", "text": "Seis, cinco."}, {"who": "diego", "digits": "82", "text": "Ocho, dos."}, {"who": "diego", "digits": "13", "text": "Uno, tres."}, {"who": "diego", "digits": "40", "text": "Cuatro, cero."}],
         [
-          {"who": "diego", "digits": "65", "text": "Seis, cinco.", "ask": "¿Seis, cinco?"},
-          {"who": "diego", "digits": "82", "text": "Ocho, dos.", "ask": "¿Ocho, dos?"},
-          {"who": "diego", "digits": "13", "text": "Uno, tres.", "ask": "¿Uno, tres?"},
-          {"who": "diego", "digits": "40", "text": "Cuatro, cero.", "ask": "¿Cuatro, cero?"}
+          {"who": "diego", "digits": "67", "text": "Seis, siete."},
+          {"who": "diego", "digits": "19", "text": "Uno, nueve."},
+          {"who": "diego", "digits": "50", "text": "Cinco, cero."},
+          {"who": "diego", "digits": "38", "text": "Tres, ocho."}
         ],
         [
-          {"who": "diego", "digits": "67", "text": "Seis, siete.", "ask": "¿Seis, siete?"},
-          {"who": "diego", "digits": "19", "text": "Uno, nueve.", "ask": "¿Uno, nueve?"},
-          {"who": "diego", "digits": "50", "text": "Cinco, cero.", "ask": "¿Cinco, cero?"},
-          {"who": "diego", "digits": "38", "text": "Tres, ocho.", "ask": "¿Tres, ocho?"}
-        ],
-        [
-          {"who": "diego", "digits": "60", "text": "Seis, cero.", "ask": "¿Seis, cero?"},
-          {"who": "diego", "digits": "74", "text": "Siete, cuatro.", "ask": "¿Siete, cuatro?"},
-          {"who": "diego", "digits": "92", "text": "Nueve, dos.", "ask": "¿Nueve, dos?"},
-          {"who": "diego", "digits": "15", "text": "Uno, cinco.", "ask": "¿Uno, cinco?"}
+          {"who": "diego", "digits": "60", "text": "Seis, cero."},
+          {"who": "diego", "digits": "74", "text": "Siete, cuatro."},
+          {"who": "diego", "digits": "92", "text": "Nueve, dos."},
+          {"who": "diego", "digits": "15", "text": "Uno, cinco."}
         ]
       ]},
       {"do": "say", "who": "diego", "text": "¡Ya está! ¡Te llamo! 📞", "face": "you", "gesture": "nod", "label": {"target": "diego", "word": "te llamo 📞", "seconds": 3}},
@@ -178,7 +161,7 @@
         {"do": "say", "who": "diego", "text": "¡Ya tengo tu número! 📱", "face": "you", "label": {"target": "diego", "word": "tu número 📱", "seconds": 3}}
       ]},
       {"do": "putPhone", "who": "diego"},
-      {"do": "say", "who": "diego", "text": "¡Muy bien! ¡Hasta luego! 👋", "face": "you", "gesture": "thumbsUp", "label": {"target": "diego", "word": "hasta luego 👋", "seconds": 3}}
+      {"do": "say", "who": "diego", "text": "¡Muy bien! ¡Buen trabajo! 👏", "face": "you", "gesture": "thumbsUp", "label": {"target": "diego", "word": "¡buen trabajo! 👏", "seconds": 3}}
     ]},
     {"do": "end", "word": "contar"}
   ]

@@ -68,6 +68,9 @@ function loadScene(name) {
     if (def.you) director.me = await Everyday.arm(def.you);      // the learner's own arm, for a handshake
     if (token !== loadToken) return;
     director.placeCamera(def.camera);
+    // everything on the graphics card before it is needed, or the first seconds stutter
+    await renderer.compileAsync(sc, camera).catch(() => {});
+    if (token !== loadToken) return;
     current = { name, def, world, actors, director };
     window.__app = current;
     document.querySelectorAll('[data-scene]').forEach(b => b.classList.toggle('selected', b.dataset.scene === name));
@@ -113,6 +116,22 @@ function endMusic() {
   const id = setInterval(() => { const k = (performance.now() - t0) / 1200; music.volume = Math.max(0, v * (1 - k)); if (k >= 1) { clearInterval(id); music.pause(); } }, 40);
 }
 
+// The scene shows once it runs smoothly: every picture has arrived and is on the graphics card (also what no one sees
+// yet), and a few frames in a row were quick. Never waits longer than 3.5 seconds.
+async function settled() {
+  const frame = () => new Promise(r => requestAnimationFrame(r)), t0 = performance.now(), sent = new Set(), late = s => performance.now() - t0 > s * 1000;
+  for (let left = 1; left && !late(2.5);) {
+    left = 0; let some = 0;
+    scene.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) {
+      const t = m[k]; if (!t || sent.has(t)) continue;
+      const i = t.image; if (!i || i.complete === false || !(i.width || i.videoWidth)) { left++; continue; }
+      if (some++ < 6) { renderer.initTexture(t); sent.add(t); } else left++;
+    } });
+    await frame();
+  }
+  for (let quick = 0, was = performance.now(); quick < 6 && !late(3.5);) { await frame(); const now = performance.now(); quick = now - was < 45 ? quick + 1 : 0; was = now; }
+}
+
 async function start(name) {
   audio.start();                       // must happen inside the click, before any await
   await loadScene(name);
@@ -121,6 +140,8 @@ async function start(name) {
   audio.setKind(current.world.ambience || 'forest');
   if (autoAnswers) voice.mode = 'type';   // test run: no microphone
   else await voice.init();
+  current.director.prepareNames(current.def.steps);
+  await Promise.all([voice.ready(), settled()]);
   document.getElementById('start').classList.add('hidden');
   current.director.startExtras(current.def.actors);
   await current.director.run(current.def.steps);

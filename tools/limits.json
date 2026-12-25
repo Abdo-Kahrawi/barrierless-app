@@ -12,6 +12,7 @@
   "knockGapCm": 1.5,
   "tapGapCm": 1.5,
   "phoneInHeadCm": 0.3,
+  "typingLookDeg": 35,
   "backDeg": 20,
   "runTimeoutSeconds": 120,
   "avoid": { "es": [{ "phrase": "qué tal", "use": "¿Cómo estás?" }] }

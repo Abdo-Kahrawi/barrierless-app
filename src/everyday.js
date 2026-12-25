@@ -328,6 +328,20 @@ export class Everyday extends Rigged {
   laugh(seconds = 1.6) { this.smile(1, seconds + 1.5); }
   // Worried: inner brows up, mouth a little tight, no smile.
   worry(seconds = 2.5) { this.worryUntil = (this.clock || 0) + seconds; this.smileUntil = 0; }
+  // Something in the mouth hurts (a burnt tongue) or tastes bad: the back and head jerk away from it at once, the
+  // eyes screw up, the head shakes, and it all wears off over a few seconds. much: 1 = a real burn, .4 = too salty.
+  start(much = 1, seconds = 3.4) { this.jolt = { t: 0, much, d: seconds, back: 0, side: 0, head: { yaw: 0, pitch: 0 } }; this.worry(seconds); }
+  updateJolt(dt) {
+    const j = this.jolt; if (!j) return;
+    j.t += dt; const t = j.t, u = x => x * x * (3 - 2 * x), ramp = (a, b) => u(clamp((t - a) / (b - a), 0, 1)), end = 1 - ramp(j.d - 1.1, j.d);
+    const hit = ramp(0, .26), fold = ramp(.75, 1.4);                   // thrown back, then bent over it a little
+    j.back = j.much * end * hit * (-.24 + .34 * fold);
+    j.side = j.much * end * hit * .05;
+    j.head.pitch = j.much * end * hit * (-.26 + .4 * fold);
+    j.head.yaw = j.much * end * (.16 * hit + .13 * ramp(.5, .8) * Math.sin(t * 10));
+    this.wince = j.much > .7 ? end * ramp(.06, .22) * (1 - .45 * ramp(1.3, 1.9)) : j.much * 1.3 * ramp(.06, .25) * (1 - ramp(.9, 1.4));
+    if (t >= j.d) { this.jolt = null; this.wince = 0; }
+  }
   // A wristwatch (strap and face) on the back of a wrist.
   addWatch(side = 'L') {
     const hand = this.bones[`hand_${side.toLowerCase()}`]; if (!hand || this.watch) return;
@@ -488,13 +502,14 @@ export class Everyday extends Rigged {
     this.leanCur ||= 0; spring(this, 'leanCur', Math.min(Math.max((this.lean || 0) + up + (this.rise ? .5 * Math.sin(Math.PI * clamp(this.rise.k / .85, 0, 1)) : 0), this.seated ? this.seatLean || 0 : 0) + this.reachF, most), dt, 6);
     this.leanSideCur ||= 0; spring(this, 'leanSideCur', (this.leanSide || 0) + this.reachS, dt, 6);
     this.turnCur ||= 0; spring(this, 'turnCur', this.waist || 0, dt, 5);             // turned at the waist, + to their own left
-    if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002 || Math.abs(this.turnCur) > .002) && this.bones.spine_01) {
+    this.updateJolt(dt); const back = this.jolt?.back || 0, aside = this.jolt?.side || 0;
+    if ((back || aside || Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002 || Math.abs(this.turnCur) > .002) && this.bones.spine_01) {
       const sp = this.bones.spine_01;
       (this.leanBaseQ ||= new THREE.Quaternion()).copy(sp.quaternion);
       this.model.updateMatrixWorld(true);
       sp.parent.getWorldQuaternion(_qa);
-      _qb.setFromAxisAngle(_a.set(1, 0, 0).applyQuaternion(this.group.quaternion), this.leanCur);
-      _qb.premultiply(_qc.setFromAxisAngle(_a.set(0, 0, 1).applyQuaternion(this.group.quaternion), -this.leanSideCur));
+      _qb.setFromAxisAngle(_a.set(1, 0, 0).applyQuaternion(this.group.quaternion), this.leanCur + back);
+      _qb.premultiply(_qc.setFromAxisAngle(_a.set(0, 0, 1).applyQuaternion(this.group.quaternion), -this.leanSideCur - aside));
       _qb.multiply(_qc.setFromAxisAngle(_a.set(0, 1, 0), this.turnCur));
       sp.quaternion.premultiply(_qc.copy(_qa).invert().multiply(_qb).multiply(_qa));
     }
@@ -793,16 +808,17 @@ export class Everyday extends Rigged {
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
       const want = this.jawHold != null ? this.jawHold
+        : this.talking && this.mouth ? 1.15 * this.mouth() ** .8           // it opens with the voice, as loud as that is, and closes in the pauses
         : this.talking ? .3 + .7 * Math.abs(Math.sin(time * 11.3) * Math.sin(time * 4.7 + 1))
         : this.chewing ? .45 * Math.max(0, Math.sin(time * 9.4)) : 0;
-      this.jawOpen += (want - this.jawOpen) * smooth(dt, 18);
+      this.jawOpen += (want - this.jawOpen) * smooth(dt, this.talking && this.mouth ? 32 : 18);
       b.jaw.quaternion.copy(this.rest.jaw.q).multiply(_jawQ.setFromAxisAngle(JAW_AXIS, this.jawOpen * JAW_MAX));
     }
     this.updateExpression(dt, time);
     this.blinkAt -= dt;
     if (this.blinkAt < 0) { this.blink = .15; this.blinkAt = 2 + Math.random() * 4; }
     this.shutW ||= 0; spring(this, 'shutW', this.eyesShut ? 1 : 0, dt, 7);              // eyes closed for a while (a hug)
-    const k = Math.max(this.shutW, this.blink > 0 ? Math.sin(clamp(1 - (this.blink -= dt) / .15, 0, 1) * Math.PI) : 0);
+    const k = Math.max(this.shutW, this.wince || 0, this.blink > 0 ? Math.sin(clamp(1 - (this.blink -= dt) / .15, 0, 1) * Math.PI) : 0);
     for (const s of ['l', 'r']) {
       const top = b[`lidTop_${s}`], bot = b[`lidBot_${s}`];
       if (top) top.position.copy(this.rest[`lidTop_${s}`].p).addScaledVector(LID_AXIS, k * LID_TOP);

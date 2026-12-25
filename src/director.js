@@ -41,6 +41,9 @@ export class Director {
   wait(seconds) { return this.tween(seconds, () => {}, 'linear'); }
 
   update(dt) {
+    // Where each phone in a hand is, taken between frames: while a body is being posed its arm isn't raised yet, and eyes
+    // that ask then look at where the hand would hang.
+    for (const a of Object.values(this.actors)) if (a.phone) a.phone.at3 = a.phone.o.getWorldPosition(a.phone.at3 || new THREE.Vector3());
     this.time += dt;
     for (let i = this.tweens.length - 1; i >= 0; i--) {
       const tw = this.tweens[i];
@@ -318,9 +321,8 @@ export class Director {
   }
   // "How many?" with one right answer. A second, easier try offers two numbers; true if they got it.
   async askNumber(s, n) {
-    const low = n >= 10 || (n > 1 && Math.random() < .5) ? n - 1 : n;
-    for (let i = 0; i < (this.quiet ? 1 : 2); i++) {
-      await this.do_say({ who: s.who, face: 'you', after: .1, smile: 0, text: i ? `¿${this.number(low)} ${low + 1 === 8 ? 'u' : 'o'} ${this.number(low + 1, false, true)}? 🔢` : s.text, label: i ? null : s.label });
+    for (let i = 0; i < (this.quiet ? 1 : 3); i++) {
+      await this.do_say({ who: s.who, face: 'you', after: .1, smile: 0, text: i ? s.retry : s.text, label: i ? null : s.label });
       this.right = this.number(n, false, true);
       const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8, label: i ? null : s.record });
       this.lastHeard = heard;
@@ -328,7 +330,7 @@ export class Director {
         || (said.every(t => this.numberIn(t) == null) && !!this.matchInfo(heard, { ok: { match: [this.right] } }));
       this.ui.heard(ok ? this.right : heard.text, ok);
       await this.wait(.5);
-      this.quiet = !heard.text && (i === 1 || this.quiet);                // (someone who only watches isn't kept waiting twice every time)
+      this.quiet = !heard.text && (i > 0 || this.quiet);                // (someone who only watches isn't kept waiting twice every time)
       if (ok) return true;
       if (!heard.text && this.quiet) break;
     }
@@ -383,13 +385,14 @@ export class Director {
     // Things whose number never changes (once) are asked about once and never again, not even on another visit: the
     // second time it would be memory. Coins and calendar days are new each time they come up (renew).
     if (!this.seenOnce) { try { this.seenOnce = JSON.parse(localStorage.getItem('barrierless.counted') || '[]'); } catch { this.seenOnce = []; } }
-    const all = Object.keys(s.things).filter(k => !(s.things[k].once && this.seenOnce.includes(k))), bag = this.thingBag ||= [];
+    const all = Object.keys(s.things).filter(k => !(s.things[k].once && this.seenOnce.includes(k)) && !(s.things[k].visit && this.seenHere?.has(k))), bag = this.thingBag ||= [];
     const fill = () => { const rest = all.filter(k => !bag.includes(k) && k !== this.lastThing); while (rest.length) bag.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]); };
     if (!this.lastThing) { fill(); if (all.includes(s.first)) { bag.splice(bag.indexOf(s.first), 1); bag.unshift(s.first); } }
     for (let i = 0; i < (s.rounds || 3); i++) {
       if (!bag.length) fill();
       const kind = this.lastThing = bag.shift(), th = s.things[kind];
       if (th.once) { this.seenOnce.push(kind); all.splice(all.indexOf(kind), 1); try { localStorage.setItem('barrierless.counted', JSON.stringify(this.seenOnce)); } catch {} }
+      if (th.visit) { (this.seenHere ||= new Set()).add(kind); all.splice(all.indexOf(kind), 1); }       // (the same number all visit long: asked once a visit)
       if (th.renew) this.world.renew(kind);
       const { n, kind: sort } = this.world.count[kind];
       this.lookGoal = null;
@@ -397,7 +400,7 @@ export class Director {
         this.do_say({ who: th.who || s.who, text: th.look, point: th.point || th.at, label: { target: th.at, word: th.word, seconds: 3.5 } }),
         this.wait(.35).then(() => this.do_camera({ to: th.camera.to, look: th.camera.look, duration: 1.7 })),
       ]);
-      const got = await this.askNumber({ who: s.who, text: th.asks?.[sort] || th.ask, record: i ? null : s.record }, n);
+      const got = await this.askNumber({ who: s.who, retry: s.retry, text: th.asks?.[sort] || th.ask, record: i ? null : s.record }, n);
       const total = `¡${this.number(n)} ${th.noun}! ¡Muy bien! ${th.emoji}`, label = { target: th.at, word: `${this.numberKey(n)} ${this.number(n, false, true)} ${th.noun}`, seconds: 3 };
       if (got) await Promise.all([this.do_say({ who: s.who, text: total, face: 'you', label }), this.do_pulse({ names: this.counted(kind), each: .22 })]);
       else { await this.do_say({ who: s.who, text: s.together, face: 'you' }); await this.do_countUp({ who: s.who, kind, f: th.f }); await this.do_say({ who: s.who, text: total, face: 'you', label }); }
@@ -430,6 +433,7 @@ export class Director {
       o.position.lerpVectors(p0, h.worldToLocal(g.p), k); o.quaternion.slerpQuaternions(q0, inv.multiply(g.q), k);
     });
   }
+  phoneSeen(a) { return a.phone?.at3?.clone() || this.pos('you'); }
   phoneTo(a, to) {
     const V = THREE.Vector3, turn = v => v.applyQuaternion(a.group.quaternion), head = () => a.bones.Head.getWorldPosition(new V());
     a.gripAxis.R = null;
@@ -453,7 +457,7 @@ export class Director {
       const show = to === 'show', spot = a.shoulderWorld('R').add(turn(show ? new V(.02, -.03, .3) : new V(.1, -.09, .27)));
       a.setIK('R', () => spot.clone(), [-.55, -1, -.1]);
       a.palm.R = show ? () => this.pos('you').sub(spot).normalize() : () => head().sub(spot).normalize();
-      a.look = show ? () => this.pos('you') : () => a.phone?.o.getWorldPosition(new V()) || this.pos('you');
+      a.look = show ? () => this.pos('you') : () => this.phoneSeen(a);
     }
     a.handPose.R = to === 'ear' ? 'phoneEar' : 'phone';
     if (to !== 'ear' && p?.at === 'ear') {                             // away from the ear: it goes back to lying in the hand
@@ -525,19 +529,22 @@ export class Director {
     for (const [n, g] of s.groups.entries()) {
       this.ui.phoneGroup(n);
       if (n === 0) await this.do_say({ who: s.who, text: s.text, face: 'you', after: .1, label: s.label });
-      for (let i = 0; i < 2; i++) {
+      // Not right yet: he asks for it once more, and never says the answer for you. (Someone silent isn't kept as long.)
+      for (let i = 0; i < 3; i++) {
         this.right = g.digits;
+        a.look = () => this.pos('you');                                  // he listens to you
         const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: n === 0 && i === 0 ? s.record : null });
         this.lastHeard = heard;
-        const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.digitsOf(t).includes(g.digits)) || (i > 0 && said.some(t => /^\s*s[ií]\b/i.test(t)));
+        const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.digitsOf(t).includes(g.digits));
         this.ui.heard(ok ? g.text.replace(/[.\s]+$/, '') : heard.text, ok);
         await this.wait(.5);
-        if (ok || i) break;
-        await this.do_say({ who: s.who, text: g.ask, face: 'you', gesture: 'nod', after: .1 });      // "¿Seis, cinco?" : he helps, and you can just say yes
+        if (ok || i === 2 || (i === 1 && !heard.text)) break;
+        await this.do_say({ who: s.who, text: s.again, face: 'you', gesture: 'nod', after: .1 });
       }
-      a.look = () => a.phone?.o.getWorldPosition(new THREE.Vector3()) || this.pos('you');       // he types it in, saying it
+      a.look = () => this.phoneSeen(a); a.typing = true;                 // he types it in, eyes on the phone, saying it
       for (const d of g.digits) { this.audio.key?.(+d); await this.wait(.22); }
-      await this.do_say({ who: s.who, text: g.text, after: .2, smile: 0 });
+      await this.do_say({ who: s.who, text: g.text, keepLook: true, after: .2, smile: 0 });
+      a.typing = false;
     }
     this.ui.phoneGroup(s.groups.length);
     await this.wait(.4);
@@ -554,12 +561,14 @@ export class Director {
     this.ui.phone({ mode: mine ? 'call' : 'incoming', name: s.name, digits: s.digits });
     let on = true;
     const ring = async () => { while (on) { this.audio.ring?.(mine ? .55 : 1); await this.wait(2.2); } };
-    if (mine) { await this.ui.phoneKey(9, 'call', 0); ring(); this.ui.phone({ mode: 'calling', name: s.name, digits: s.digits }); await this.wait(.9); a.look = () => a.phone.o.getWorldPosition(new THREE.Vector3()); await this.wait(1.2); }
+    if (mine) { await this.ui.phoneKey(9, 'call', 0); ring(); this.ui.phone({ mode: 'calling', name: s.name, digits: s.digits }); await this.wait(.9); a.look = () => this.phoneSeen(a); await this.wait(1.2); }
     else { this.phoneTo(a, 'ear'); await this.wait(.5); ring(); await this.ui.phoneKey(10, 'call', 0); }
     on = false; this.audio.ringStop?.();
     this.ui.phone({ mode: 'talking', name: s.name, digits: s.digits });
     if (mine) { this.phoneTo(a, 'ear'); await this.wait(.8); }
+    a.onCall = true;                                                   // (at the ear until they hang up)
     await this.run(s.steps || []);
+    a.onCall = false;
     this.audio.key?.(0); this.ui.phone(null);
     this.phoneTo(a, 'read'); await this.wait(.6);
   }
@@ -613,7 +622,7 @@ export class Director {
       token.dead = true;                                               // leftovers of the last time through stop
       this.voice.stop?.(); this.ui.phone?.(null); this.audio.ringStop?.();
       for (const { a, p, yaw, target } of snap.people) {
-        a.phone = null; a.showing = null;
+        a.phone = null; a.showing = null; a.typing = a.onCall = false;
         if (a.chain) a.chain.dead = true;
         if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
         a.speed = 0;
@@ -658,7 +667,14 @@ export class Director {
   // The learner's name, remembered on this computer from one scene to the next. {me} in a line is this name
   // (and the line still works without one); {name} is the name just heard, which is then remembered.
   get myName() { if (this.me_ == null) try { this.me_ = localStorage.getItem('barrierless.me') || ''; } catch { this.me_ = ''; } return this.me_; }
-  set myName(n) { if (!n) return; this.me_ = n; try { localStorage.setItem('barrierless.me', n); } catch {} }
+  set myName(n) { if (!n) return; const old = this.me_; this.me_ = n; try { localStorage.setItem('barrierless.me', n); } catch {} if (n !== old) this.prepareNames(); }
+  // Lines with the learner's name can't be recorded beforehand: have them ready as soon as the name is known.
+  async prepareNames(steps = this.script) {
+    this.script = steps; if (!steps || !this.myName) return;
+    const all = [], walk = o => { if (!o || typeof o !== 'object') return; if (typeof o.text === 'string' && o.text.includes('{me}') && this.actors[o.who]) all.push(o); Object.values(o).forEach(walk); };
+    walk(steps);
+    for (const o of all) { const a = this.actors[o.who]; await this.voice.prepare?.(this.withName(o.text), { who: o.who, eleven: a.eleven }); }
+  }
   withName(text) {
     if (text.includes('{name}')) { const n = this.heardName(); this.myName = n; text = text.replace(/\{name\}/g, n).replace(/,\s*([!?])/g, '$1'); }
     if (text.includes('{me}')) text = text.replace(/\{me\}/g, this.myName).replace(/,\s*([!?])/g, '$1').replace(/([¡¿])\s*,\s*(\p{L})/gu, (_, m, c) => m + c.toUpperCase());
@@ -693,10 +709,9 @@ export class Director {
     if (s.gesture && a.gesture) a.gesture(s.gesture, s.gestureSeconds || 1.8);
     const cfg = { ...a.voice, who: s.who, eleven: a.eleven };
     await this.voice.prepare?.(s.text, cfg);                             // (a line made up on the spot: have its sound ready first)
-    a.talking = true;
-    this.ui.bubble(a, s.text);
+    cfg.onStart = level => { a.talking = true; a.mouth = level || null; this.ui.bubble(a, s.text); };      // the mouth and the words start when the voice does
     await this.voice.speak(s.text, cfg);
-    a.talking = false;
+    a.talking = false; a.mouth = null;
     this.ui.hideBubble(a, .8);
     if (s.point && !s.keepPoint) this.relaxArm(a);
     await this.wait(s.after ?? .35);
@@ -726,10 +741,9 @@ export class Director {
         if (listener) listener.look = () => a.focus();
         if (L.gesture && a.gesture) a.gesture(L.gesture, L.gestureSeconds || 1.6);
         const close = a.focus().distanceTo(this.camera.position) < 7;
-        a.talking = true;
-        if (close) this.ui.bubble(a, L.text);
-        const spoke = await this.voice.speakBg(L.text, { ...a.voice, who: L.who }, () => volume(L.who));
-        a.talking = false;
+        const onStart = level => { a.talking = true; a.mouth = level || null; if (close) this.ui.bubble(a, L.text); };
+        const spoke = await this.voice.speakBg(L.text, { ...a.voice, who: L.who, onStart }, () => volume(L.who));
+        a.talking = false; a.mouth = null;
         if (close) this.ui.hideBubble(a, .6);
         if (!spoke) { await this.wait(.3); continue; }      // cut off by the main dialogue
         await this.wait(L.pause ?? .45);
@@ -1013,14 +1027,14 @@ export class Director {
     const down = new V(0, -1, 0), c = new V(), t = new V();
     let k = 0;
     a.ik.R.fn = () => { const u = 1 - k; return c.copy(p).multiplyScalar(u * u * u).addScaledVector(p1, 3 * u * u * k).addScaledVector(p2, 3 * u * k * k).addScaledVector(rest(), k * k * k).clone(); };
-    a.palm.R = () => t.copy(pd).lerp(down, Math.min(1, Math.max(0, (k - (round ? .4 : .15)) / .5))).normalize().clone();
+    a.palm.R = () => t.copy(pd).lerp(down, Math.min(1, Math.max(0, (k - (round ? .32 : .15)) / (round ? .42 : .5)))).normalize().clone();
     if (round) {                                                       // home the way a person does it: sideways off the cup, then round it on their own side, fingers clear of it
       const cup = o.getWorldPosition(new V()).setY(p.y), own = a.shoulderWorld('R').sub(cup).setY(0).normalize();
       const off = p.clone().addScaledVector(flatAway.clone().normalize(), .085), by = cup.addScaledVector(own, .2).lerp(off, .25).add(new V(0, .04, 0));
       a.ik.R.fn = () => { const e = rest(); return new THREE.CatmullRomCurve3([p, off, by, e.clone().add(new V(0, .035, 0)).lerp(by, .2), e], false, 'centripetal').getPointAt(k); };
     }
     const lean = a.lean || 0, side = a.leanSide || 0;
-    await this.tween(round ? 1.35 : Math.min(1.25, .75 + p.distanceTo(end) * .9), v => { k = v; a.lean = lean * (1 - v); a.leanSide = side * (1 - v); if (v > (round ? .7 : .5)) a.handPose.R = 'relaxed'; });
+    await this.tween(round ? 1.35 : Math.min(1.25, .75 + p.distanceTo(end) * .9), v => { k = v; a.lean = lean * (1 - v); a.leanSide = side * (1 - v); if (v > (round ? .7 : .5)) a.handPose.R = v > .8 ? 'rest' : 'relaxed'; });      // (flat for the table by the time it gets there: curled fingers would hold it up)
   }
   // Put it back where it was, let go, sit back.
   async putBack(a, o, home, homeQ, seconds = .7) {
@@ -1074,15 +1088,34 @@ export class Director {
       const hot = s.hot && i === 0;
       a.jawHold = .35;
       await this.tween(.45, k => pose(ready().lerp(lip(), k), .1 + (hot ? .35 : .75) * k));
-      if (hot) {                                                       // one small sip, too hot: pull back at once, and say so with the cup still in hand
+      if (hot) {                                                       // one small sip, and it burns: thrown back in the seat, the cup held well away, a hand fanning the open mouth
         this.audio.sip?.();
         await this.drain(o, Math.max(.3, (o.userData.level ?? 1) - .05), .3, () => pose(lip(), .45));
+        a.start?.(1, 4.2); a.jawHold = 1.1;
+        const g0 = lip(), away = () => a.group.localToWorld(a.group.worldToLocal(ready()).add(new V(-.05, -.05, .05)));
+        const hurt = this.time;
+        await this.tween(.3, k => pose(g0.clone().lerp(away(), k), .45 - .35 * k));
         a.jawHold = null;
-        await this.tween(.25, k => pose(lip().lerp(ready(), k), .45 - .35 * k));
+        a.setIK('L', () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .13 + .025 * Math.sin(this.time * 26)).addScaledVector(f.side, .09).addScaledVector(f.up, -.015); }, [.7, -1, .1]);
+        a.palm.L = () => { const f = F(); return f.fwd.clone().negate().addScaledVector(f.side, -.35); }; a.handPose.L = 'open';
         let done = !s.steps;
         const said = s.steps && this.run(s.steps).then(() => { done = true; });
-        do await this.tween(.2, () => pose(ready(), .1)); while (!done);      // (still following the head, which never keeps quite still)
-        await said;
+        for (let n = 0; !done || n < 2.4; n += .2) { await this.tween(.2, () => pose(away(), .1)); if (n > 2.2 && a.ik.L) a.release('L'); else if (done && n > 1.6 && this.time - hurt < 4) a.jawHold = .5; }
+        await said; a.jawHold = null; if (a.ik.L) a.release('L');
+        at = away();
+        continue;
+      }
+      if (s.gulp) {                                                    // cold and good: half the glass in one go, tipped further as it empties, the head going back with it
+        const secs = 2.6, from = o.userData.level ?? 1; let next = 0;
+        a.headRest = { roll: 0, pitch: -.2 };
+        await this.drain(o, Math.max(.2, from - s.gulp), secs, () => {
+          const k = Math.min(1, (this.time - (o.userData.t0 ??= this.time)) / secs);
+          pose(lip(), .85 + .3 * k); a.jawHold = .3 + .14 * Math.sin(k * secs * 9);
+          if (k * secs > next) { next += .58; this.audio.sip?.(); }
+        });
+        delete o.userData.t0; a.headRest = null; a.jawHold = null;
+        await this.tween(.5, k => pose(lip().lerp(ready(), k), 1.15 - 1.05 * k));
+        a.smile?.(1, 3); a.jawHold = .45; await this.tween(.5, () => pose(ready(), .1)); a.jawHold = null;      // "ah!"
         continue;
       }
       this.audio.sip?.();
@@ -1159,7 +1192,7 @@ export class Director {
       a.jawHold = null; a.chewing = true;
       const after = biteNow();                                         // (the next bite point is a little further in)
       await path(.4, () => after, ready, outDir, outDir);
-      await path(i < (s.bites || 1) - 1 ? 1.3 : .4, ready, ready, outDir, outDir);
+      await path(i < (s.bites || 1) - 1 ? 1.3 : s.steps ? .25 : .4, ready, ready, outDir, outDir);
     }
     if (s.keep) {                                                      // keep it in hand, lowered
       const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .22).addScaledVector(f.up, -.22); };
@@ -1168,6 +1201,16 @@ export class Director {
       a.look = null;
       setTimeout(() => { a.chewing = false; }, 1800);
       return;
+    }
+    if (s.steps) {                                                     // the first bite is wrong (too salty): said at once, with it still in the hand
+      const low = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .21).addScaledVector(f.up, -.2).addScaledVector(f.side, .05); };
+      const lowDir = () => { const f = F(); return f.fwd.clone().addScaledVector(f.side, -.3).addScaledVector(f.up, -.1); };
+      a.chewing = false; a.start?.(.45, 3); a.wentOff = true;
+      let done = false; const p0 = biteNow(), said = this.run(s.steps).then(() => { done = true; });
+      await path(.45, () => p0, low, outDir, lowDir);
+      while (!done) await path(.2, low, low, lowDir, lowDir);
+      await said;
+      await path(.3, low, ready, lowDir, outDir);
     }
     if (s.show) {                                                      // lower it and hold it a moment: the bite shows
       const show = () => { const f = F(); return f.lips.clone().addScaledVector(f.fwd, .2).addScaledVector(f.up, -.22).addScaledVector(f.side, .06); };
@@ -1188,6 +1231,7 @@ export class Director {
     });
     o.userData.held = false;
     await this.putBack(a, o, homeP, homeQ, .25);
+    if (a.wentOff) { a.wentOff = false; return; }                      // (nobody goes on chewing what they didn't like)
     a.chewing = true;
     setTimeout(() => { a.chewing = false; }, 1600);
   }

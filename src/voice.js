@@ -40,33 +40,60 @@ export class Voice {
   }
 
   // Pre-recorded lines (made by tools/make_voices.mjs with ElevenLabs) sound human; use them when present.
+  // They are all fetched and decoded while the scene loads, so a line starts the moment it is wanted.
   async loadClips(scene) {
-    this.scene = scene; this.live = {}; this.noLive = false;
+    this.scene = scene; this.live = {}; this.noLive = false; this.sounds = {}; this.clips = {};
+    const base = this.clipBase = `./audio/${scene}/`;
     try {
-      const r = await fetch(`./audio/${scene}/manifest.json`);
-      this.clips = r.ok ? await r.json() : {};
-      this.clipBase = `./audio/${scene}/`;
-    } catch { this.clips = {}; }
+      const r = await fetch(`${base}manifest.json`), clips = r.ok ? await r.json() : {};
+      if (this.scene !== scene) return;
+      this.clips = clips;
+      const queue = [...new Set(Object.values(clips))];
+      this.loaded = Promise.all(Array.from({ length: 8 }, async () => { while (queue.length && this.scene === scene) await this.sound(base + queue.shift()); }));
+    } catch {}
+  }
+  // Wait until every line is ready, but never long.
+  ready(seconds = 5) { return Promise.race([this.loaded, new Promise(r => setTimeout(r, seconds * 1000))]); }
+
+  // A sound file as { buffer, from, to, level }: where the voice really starts and stops (the files have silence at
+  // both ends), and how loud it is every 1/60 s (0..1), which is what the mouth follows.
+  sound(url) {
+    return (this.sounds ||= {})[url] ||= (async () => {
+      const buffer = await (this.decoder ||= new OfflineAudioContext(1, 1, 44100)).decodeAudioData(await (await fetch(url)).arrayBuffer());
+      const d = buffer.getChannelData(0), n = Math.round(buffer.sampleRate / 60), rms = [];
+      for (let i = 0; i < d.length; i += n) { let e = 0; const m = Math.min(n, d.length - i); for (let k = 0; k < m; k++) e += d[i + k] ** 2; rms.push(Math.sqrt(e / m)); }
+      const loud = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * .92)] || 1, on = x => x > loud * .07;
+      const first = Math.max(0, rms.findIndex(on) - 2), last = Math.min(rms.length, rms.findLastIndex(on) + 9);
+      return { buffer, from: first / 60, to: Math.min(buffer.duration, last / 60), level: rms.slice(first, last).map(x => Math.min(1, x / loud)) };
+    })().catch(() => null);
+  }
+
+  // Play a sound. onStart(level) is called when it is really heard (wireless headphones are late); level() is how
+  // loud the voice is right now. Returns { done, stop, volume }.
+  play(snd, onStart, volume = 1) {
+    const ctx = this.audio.ctx, src = ctx.createBufferSource(), gain = ctx.createGain();
+    if (ctx.state === 'suspended') ctx.resume();
+    src.buffer = snd.buffer; gain.gain.value = volume; src.connect(gain).connect(ctx.destination);
+    const late = () => Math.min(.5, ctx.outputLatency || ctx.baseLatency || 0), at = ctx.currentTime + .01, long = snd.to - snd.from;
+    const level = () => { const x = (ctx.currentTime - late() - at) * 60, i = Math.floor(x); return i < 0 ? 0 : (snd.level[i] ?? 0) * (1 - x + i) + (snd.level[i + 1] ?? 0) * (x - i); };
+    src.start(at, snd.from, long);
+    const t0 = setTimeout(() => onStart?.(level), late() * 1000);
+    let end; const done = new Promise(r => { end = r; });
+    const guard = setTimeout(() => end(), (long + 2) * 1000);
+    src.onended = () => { clearTimeout(guard); setTimeout(end, late() * 1000); };
+    return { done, stop: () => { clearTimeout(t0); try { src.stop(); } catch {} end(); }, volume: v => gain.gain.setTargetAtTime(v, ctx.currentTime, .05) };
   }
 
   // A line that was not recorded (an AI reply, a line with the learner's name), in the same ElevenLabs voice.
-  // Fetched before the mouth starts to move. Resolves to null when that isn't possible: the browser's voice speaks.
+  // Asked for as early as possible. Resolves to null when that isn't possible: the browser's voice speaks.
   prepare(text, cfg = {}) {
     text = speakable(text);
     const key = `${cfg.who}|${text}`;
     if (!cfg.eleven || !text || this.noLive || this.clips?.[key]) return null;
     return (this.live ||= {})[key] ||= fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000), body: JSON.stringify({ scene: this.scene, who: cfg.who, text }) })
-      .then(async r => { if (r.ok) return URL.createObjectURL(await r.blob()); if (r.status === 503) this.noLive = true; return null; })
-      .catch(() => null);
-  }
-
-  playClip(url) {
-    return new Promise(resolve => {
-      const a = new Audio(url);
-      const t = setTimeout(resolve, 20000);
-      a.onended = a.onerror = () => { clearTimeout(t); resolve(); };
-      a.play().catch(() => { clearTimeout(t); resolve(); });
-    });
+      .then(async r => { if (r.ok) return this.sound(URL.createObjectURL(await r.blob())); if (r.status === 503) this.noLive = true; return null; })
+      .catch(() => null)
+      .then(x => { if (!x) delete this.live[key]; return x; });           // (it may work the next time)
   }
 
   // Main dialogue. Background chatter (speakBg) never talks over it: it stops when a main line starts.
@@ -84,7 +111,7 @@ export class Voice {
   speakBg(text, cfg, volume) {
     text = speakable(text);
     if (this.mainBusy) return Promise.resolve(false);
-    const silent = () => new Promise(r => setTimeout(() => r(true), 900 + text.length * 60));
+    const silent = () => (cfg.onStart?.(), new Promise(r => setTimeout(() => r(true), 900 + text.length * 60)));
     const v0 = volume();
     if (v0 < .03) return silent();
     const clip = this.clips?.[`${cfg.who}|${text}`];
@@ -93,21 +120,24 @@ export class Voice {
       const finish = () => { if (done) return; done = true; clearTimeout(timer); clearInterval(tick); if (this.bg === bg) this.bg = null; resolve(true); };
       const bg = { stop: () => {} };
       this.bg = bg;
-      if (clip) {
-        const a = new Audio(this.clipBase + clip);
-        a.volume = v0;
-        tick = setInterval(() => { a.volume = Math.max(0, Math.min(1, volume())); }, 100);
-        bg.stop = () => { a.pause(); finish(); };
+      if (clip && this.audio.ctx) {
         timer = setTimeout(finish, 20000);
-        a.onended = a.onerror = finish;
-        a.play().catch(finish);
+        this.sound(this.clipBase + clip).then(snd => {
+          if (done) return;
+          if (!snd) return finish();
+          const p = this.play(snd, cfg.onStart, v0);
+          tick = setInterval(() => p.volume(Math.max(0, Math.min(1, volume()))), 100);
+          bg.stop = () => { p.stop(); finish(); };
+          p.done.then(finish);
+        });
+        bg.stop = finish;
         return;
       }
       if (!window.speechSynthesis) { timer = setTimeout(finish, 900 + text.length * 60); return; }
       const u = new SpeechSynthesisUtterance(text);
       const v = this.pickVoice(cfg);
       if (v) u.voice = v;
-      u.lang = this.lang; u.pitch = cfg.pitch ?? 1; u.rate = cfg.rate ?? .9; u.volume = v0;
+      u.lang = this.lang; u.pitch = cfg.pitch ?? 1; u.rate = cfg.rate ?? .9; u.volume = v0; u.onstart = () => cfg.onStart?.();
       bg.stop = () => { speechSynthesis.cancel(); finish(); };
       timer = setTimeout(finish, 2500 + text.length * 110);
       u.onend = u.onerror = finish;
@@ -119,11 +149,10 @@ export class Voice {
     // emoji are for the eyes (🧂 next to "salado"): the voice never reads them out
     text = speakable(text);
     const clip = this.clips?.[`${cfg.who}|${text}`];
-    if (clip) return this.playClip(this.clipBase + clip);
-    const live = await this.live?.[`${cfg.who}|${text}`];
-    if (live) return this.playClip(live);
+    const snd = this.audio.ctx && await (clip ? this.sound(this.clipBase + clip) : this.live?.[`${cfg.who}|${text}`]);
+    if (snd) return this.play(snd, cfg.onStart).done;
     return new Promise(resolve => {
-      if (!window.speechSynthesis) return setTimeout(resolve, 900 + text.length * 60);
+      if (!window.speechSynthesis) { cfg.onStart?.(); return setTimeout(resolve, 900 + text.length * 60); }
       const u = new SpeechSynthesisUtterance(text);
       const v = this.pickVoice(cfg);
       if (v) u.voice = v;
@@ -133,7 +162,7 @@ export class Voice {
       let done = false;
       const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
       const timer = setTimeout(finish, 2500 + text.length * 110); // some browsers never fire onend
-      u.onend = finish; u.onerror = finish;
+      u.onstart = () => cfg.onStart?.(); u.onend = finish; u.onerror = finish;
       speechSynthesis.speak(u);
     });
   }
@@ -157,12 +186,14 @@ export class Voice {
   async listen({ ui, seconds = 7, label }) {
     const typed = () => ui.typeAnswer().then(text => ({ text, alts: [] }));
     if (this.mode === 'type') return typed();
-    // Open the microphone now (the first time, the browser asks permission here); the time to answer starts
-    // once it is open. Only answers kept for playback need it: speech recognition opens and closes its own.
+    // The microphone opens now, and only now. Recognition and the recording kept for playback open side by side, not one
+    // after the other; the first time ever, the recording goes first, so the browser asks permission once.
+    const open = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     let stream = null;
     if (label) {
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-      catch { this.mode = 'type'; return typed(); }
+      const known = this.allowed ||= await navigator.permissions?.query({ name: 'microphone' }).then(p => p.state === 'granted', () => false);
+      stream = open();
+      if (!known) { try { await stream; this.allowed = true; } catch { this.mode = 'type'; return typed(); } }
     }
     return new Promise(resolve => {
       const rec = new this.SR();
@@ -170,10 +201,13 @@ export class Voice {
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = 4;
-      let finalText = '', interim = '', alts = [], settled = false;
-      const recorder = stream && this.startRecording(stream, label);
+      let finalText = '', interim = '', alts = [], settled = false, recorder = null, timer = null;
+      stream?.then(st => { if (settled) st.getTracks().forEach(t => t.stop()); else recorder = this.startRecording(st, label); }, () => {});
       this.audio.duck(true);
-      ui.listening(true);
+      // the sign to speak shows once it can really hear, and the time to answer starts then
+      let hearing = false;
+      const hear = () => { if (settled || hearing) return; hearing = true; clearTimeout(timer); timer = setTimeout(finish, seconds * 1000); ui.listening(true); };
+      rec.onaudiostart = hear;
 
       const cleanup = () => {
         settled = true;
@@ -184,9 +218,10 @@ export class Voice {
         ui.listening(false);
       };
       const finish = () => { if (settled) return; cleanup(); resolve({ text: (finalText || interim).trim(), alts }); };
-      const timer = setTimeout(finish, seconds * 1000);
+      timer = setTimeout(hear, 2500);                                    // (a browser that never says so)
 
       rec.onresult = e => {
+        hear();
         interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];

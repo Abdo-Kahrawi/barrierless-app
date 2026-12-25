@@ -288,11 +288,14 @@ export class Rigged extends Actor {
       const d = t.clone().sub(hp);
       const local = d.applyQuaternion(bodyQ.clone().invert());
       const yaw = clamp(Math.atan2(local.x, local.z), -1.2, 1.2);
-      const pitch = clamp(Math.atan2(local.y, Math.hypot(local.x, local.z)), -.6, .5);
+      const pitch = clamp(Math.atan2(local.y, Math.hypot(local.x, local.z)), this.typing ? -.9 : -.6, .5);          // (down at a phone in the hand)
       desired.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).applyQuaternion(bodyQ);
       want = 1;
     }
     spring(this, 'lookW', want, dt, 6);
+    // (the first time, they are already facing forward; and from one side to the far other the head turns round, never up and over)
+    if (!this.looked) { this.looked = true; this.lookDir.set(0, 0, 1).applyQuaternion(bodyQ); }
+    if (this.lookDir.dot(desired) < 0) { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(bodyQ); if (f.dot(this.lookDir) > -.5) desired.lerp(f, .6).normalize(); }
     springV(this.lookDir, desired, dt, 8); this.lookDir.normalize();
     if (this.lookW > .001) {
       // the shoulders hang from the neck in this skeleton: keep them (and the arms) where the
@@ -305,6 +308,8 @@ export class Rigged extends Actor {
     }
     // headRest { roll, pitch }: the head laid to one side (on a shoulder); it eases in and out
     const hr = this.headLay ||= { roll: 0, pitch: 0 }; spring(hr, 'roll', this.headRest?.roll || 0, dt, 6); spring(hr, 'pitch', this.headRest?.pitch || 0, dt, 6);
+    const jo = this.jolt?.head;                                        // a start (everyday.js): the head jerks back, whatever else it is doing
+    if (jo) { const h0 = pose?.head || hr, w0 = pose?.head ? pose.w : 1; pose = { ...pose, w: 1, head: { yaw: (h0.yaw || 0) * w0 + jo.yaw, pitch: (h0.pitch || 0) * w0 + jo.pitch, roll: (h0.roll || 0) * w0 } }; }
     if (!pose?.head && Math.abs(hr.roll) + Math.abs(hr.pitch) > .002) pose = { w: 1, head: hr };
     if (pose?.head) {
       const { yaw = 0, pitch = 0, roll = 0 } = pose.head;

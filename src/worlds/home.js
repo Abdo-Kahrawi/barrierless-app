@@ -364,15 +364,14 @@ export function buildHome(scene) {
   solids.push({ n: 'salt', o: salt, r: .02, y0: 0, y1: .085 }, { n: 'sugar', o: sugar, r: .04, y0: -.03, y1: .03 }, { n: 'basket', o: basket, r: .13, y0: -.035, y1: .035 }, { n: 'jug', o: jug, r: .06, y0: -.1, y1: .1 });
   objects.naranjas = bowl;
 
-  // ---- steam over the hot drinks (it fades while a cup is lifted)
-  const puff = canvasTex(64, 64, (ctx) => { const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); });
-  for (const name of ['chocolate', 'cafe', 'chocolate2', 'cafe2']) {
-    const src = objects[name];
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0 }));
-      sp.scale.setScalar(.05); scene.add(sp);
-      steam.push({ sp, src, phase: i / 6, drift: r() * 6 });
-    }
+  // ---- steam over the coffee (only the coffee: the chocolate is for dipping): soft wisps that leave the cup, curl and thin out as they climb; carried
+  // about, a cup leaves its steam behind it
+  const wisp = canvasTex(128, 128, ctx => {
+    for (let i = 0; i < 26; i++) { const u = i / 25, x = 64 + Math.sin(u * 5.2) * 17, y = 104 - u * 80, R = 18 + Math.sin(u * Math.PI) * 22, g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128); }
+  });
+  for (const [name, n, much] of [['cafe', 26, .36], ['cafe2', 26, .36]]) for (let i = 0; i < n; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: wisp, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+    scene.add(sp); steam.push({ sp, src: objects[name], much, phase: i / n, drift: r() * 6.28, speed: .3 + r() * .1, turn: (r() - .5) * 1.2, flip: r() < .5 ? -1 : 1, from: null, last: 9 });
   }
 
   return {
@@ -388,12 +387,14 @@ export function buildHome(scene) {
     },
     update(time) {
       for (const s of steam) {
-        const k = (time * .35 + s.phase) % 1;
-        const p = s.src.getWorldPosition(new THREE.Vector3());
-        const lifted = p.y > top + .06;
-        s.sp.position.set(p.x + Math.sin(time * 1.3 + s.drift) * .015 * k, p.y + (s.src.userData.height || .08) + .01 + k * .16, p.z + Math.cos(time + s.drift) * .01 * k);
-        s.sp.scale.setScalar(.03 + k * .07);
-        s.sp.material.opacity = (lifted ? .15 : .45) * Math.sin(k * Math.PI);
+        const k = (time * s.speed + s.phase) % 1;
+        if (!s.from || k < s.last) s.from = s.src.localToWorld(new THREE.Vector3(Math.cos(s.drift * 7 + time) * .018, (s.src.userData.height || .08) - .01, Math.sin(s.drift * 5 + time) * .018));
+        s.last = k;
+        const rise = .025 + k * .27, curl = Math.sin(k * 5 + time * .9 + s.drift) * .03 * k;
+        s.sp.position.set(s.from.x + curl, s.from.y + rise, s.from.z + Math.cos(k * 4 + s.drift) * .015 * k);
+        const w = .06 + k * .12; s.sp.scale.set(w * s.flip, w * 1.7, 1);
+        s.sp.material.rotation = s.turn * k;
+        s.sp.material.opacity = s.much * Math.min(1, k * 6) * (1 - k) ** 1.4;
       }
     },
   };

@@ -244,8 +244,9 @@ export function buildLiving(scene) {
     }
   };
   const shuffle = first => {
-    set('cuadros', 'cuadro', some(3, 6, count.cuadros?.n)); for (let k = 1; k <= 6; k++) if (k > 1) objects[`cuadro${k}`].visible = k <= count.cuadros.n;
-    set('libros', 'libro', some(4, 10, count.libros?.n)); for (let k = 1; k <= 10; k++) objects[`libro${k}`].visible = k <= count.libros.n;
+    // what hangs or stands in the room stays as it was when we came in: nothing appears or goes while we are here
+    if (first) set('cuadros', 'cuadro', 6);
+    if (first) set('libros', 'libro', some(4, 10)); for (let k = 1; k <= 10; k++) objects[`libro${k}`].visible = k <= count.libros.n;
     renew('monedas'); renew('dias', first ? null : 'fiesta');
     set('jugadores', 'jugador', playing = some(4, 10, count.jugadores?.n));
     spots = Array.from({ length: 10 }, (_, k) => [90 + (k % 5) * 147, k < 5 ? 125 : 310]).map(p => [p, Math.random()]).sort((a, b) => a[1] - b[1]).map(p => p[0]);

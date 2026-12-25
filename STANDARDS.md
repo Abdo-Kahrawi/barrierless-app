@@ -55,7 +55,12 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - A phone lies face down: the palm takes it by its back, and turning the hand over shows the screen. Nothing held ever passes through the fingers. **[look]**
 - The thumb is always where a thumb can be: across the palm, under the folded fingers, for 1 to 4; out to the side, relaxed, for 5. Never sunk into the palm. **[look: close up]**
 - Someone sitting points with the arm on the side the thing is on, and turns at the waist: the arm never crosses the body or goes round behind the shoulder, and the finger stops short of the thing. **[look: every object pointed at]**
+- A taste shows in the whole body at once, on the first bite or sip, with the thing still in the hand: too salty, they pull back, say so and put it down; too hot, they are thrown back, wince, hold the cup away and fan their mouth. Something cold and good goes down in one long drink. **[look]**
+- Coffee steams, visibly, also while it is carried; the dipping chocolate doesn't. **[look]**
+- A head turns round to look at someone, never up and over. **[look]**
 - A phone at the ear: earpiece on the ear, screen against the cheek, the other end toward the mouth, fingers round its edge, elbow down. It rests on the skin, never inside the head. **[check: 0.3 cm]**
+- Anyone who calls or answers a call puts the phone to the ear that way, before they speak, and keeps it there until they hang up. **[check]**
+- Paintings, books and furniture are there from the start and never appear or vanish during a visit; only what changes in real life (coins, the calendar, the match on TV) gets a new number. **[look]**
 - Someone counting things with a finger touches each one: within 1.5 cm. **[check]**
 
 ## 4. Teaching
@@ -69,6 +74,9 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - A replay is the same moment again: whoever was still running off, strolling or driving by when the part began is back there, still going (`saveMoving`). The learner's last turn can be tried again too, before the scene ends. **[look]**
 - Every question has an easier second try and a kind way on for silence. **[check]**
 - Mistakes are never pointed out: the character says it correctly in a natural reply. **[look]**
+- A wrong number is not answered for the learner or guessed at: they are asked to count or say it again ("¡Cuenta, cuenta!", "Otra vez, despacio."), up to twice, and only then is it counted together. **[look]**
+- Someone typing on a phone looks down at the phone the whole time they type, and at the learner while listening. **[check: 35°]**
+- A scene that others will follow ends with praise, not a goodbye. **[look]**
 - Choices are real: what the learner picks is what they get, in first person, in view. **[look]**
 - People at a table are people, not a script: a question may have a `group` (scene `agents`) whose members share one model, each with a small memory of their own and of what the learner told them. They go by what was meant, not the exact words, answer questions about themselves and the place, then come back to the lesson. Without the AI the scripted lines carry the scene. **[check: the scripted lines]**
 - Characters answer freely within the scene's purpose (`converse`), with scripted lines if the AI is unavailable. **[check: the scripted lines]**
@@ -87,6 +95,8 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Scenes in different languages are equally rich. **[look]**
 
 ## 6. The app
+- A mouth moves with its own voice: it starts when the sound is heard, opens as loud as the voice is, and rests in the pauses. Every line of a scene is loaded before the scene begins, and its silent ends are cut off. **[look and listen]**
+- The sign to speak shows only when the microphone really hears. **[look]**
 - The microphone is open only while the learner is asked to speak, and closed straight after. **[look: the browser's microphone sign]**
 - The home page has only its light music; a place's own sounds start when its scene does, and nothing rises and falls like sea waves. **[look: listen]**
 - A spoken line has no long silence inside it (a pause is at most .4 s), so words, mouth and hands stay together. **[look: listen; the server trims live lines]**
