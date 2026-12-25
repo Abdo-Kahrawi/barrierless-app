@@ -10,6 +10,8 @@
   "hugInsideCm": 3.0,
   "palmGapCm": 1.0,
   "knockGapCm": 1.5,
+  "tapGapCm": 1.5,
+  "phoneInHeadCm": 0.3,
   "backDeg": 20,
   "runTimeoutSeconds": 120,
   "avoid": { "es": [{ "phrase": "qué tal", "use": "¿Cómo estás?" }] }

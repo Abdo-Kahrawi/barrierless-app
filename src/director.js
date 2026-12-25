@@ -169,14 +169,25 @@ export class Director {
   // Arm straight out toward a target (keeps tracking it if it moves).
   point(actor, target) {
     this.faceTo(actor, target);
-    actor.setIK('R', () => {
-      const sh = actor.shoulderWorld('R');
-      return sh.clone().add(this.pos(target).sub(sh).normalize().multiplyScalar(.75));
-    }, [.3, -.2, -1]);
-    if (!actor.holding) { actor.handPose.R = 'point'; if (actor.palm) actor.palm.R = () => new THREE.Vector3(0, -1, 0); }
+    // Someone sitting turns their upper body and points with the arm on that side: never across the body, and
+    // never further round than a shoulder goes.
+    const V = THREE.Vector3, sat = actor.seated && actor.len, g = actor.group;
+    const there = () => g.worldToLocal(this.pos(target)), side0 = sat ? there() : null, az = sat ? Math.atan2(side0.x, side0.z) : 0;
+    const side = az > .8 && !actor.phone ? 'L' : 'R', sx = side === 'L' ? 1 : -1;
+    if (actor.pointing && actor.pointing !== side) actor.release(actor.pointing);
+    actor.pointing = side;
+    if (sat) actor.waist = Math.sign(az) * Math.min(.5, Math.max(0, Math.abs(az) - .6) * .6);
+    actor.setIK(side, () => {
+      const sh = actor.shoulderWorld(side), to = this.pos(target).sub(sh);
+      if (!sat) return sh.clone().add(to.setLength(Math.min(.75, to.length() - .12)));
+      const d = to.applyQuaternion(g.quaternion.clone().invert()), out = Math.atan2(d.x * sx, d.z), h = Math.hypot(d.x, d.z);
+      const a = Math.min(Math.max(out, -.5), 1.75 + Math.abs(actor.turnCur || 0));
+      return sh.clone().add(new V(Math.sin(a) * sx * h, d.y, Math.cos(a) * h).setLength(Math.min((actor.len.a + actor.len.b) * .97 + .05, d.length() - .12)).applyQuaternion(g.quaternion));
+    }, sat ? [sx * .5, -1, -.3] : [.3, -.2, -1]);
+    if (!actor.holding || side === 'L') { actor.handPose[side] = 'point'; if (actor.palm) actor.palm[side] = () => new V(0, -1, 0); }
   }
 
-  relaxArm(a) { a.offerTo = null; if (a.holding) a.holdPose('R'); else a.release('R'); }
+  relaxArm(a) { a.offerTo = null; a.waist = 0; if (a.pointing === 'L') a.release('L'); a.pointing = null; if (a.holding) a.holdPose('R'); else a.release('R'); }
   // Before turning away or walking off, bring an arm still held out (an offer) back in, as people do.
   async settleArm(a) {
     if (!a.offerTo || !a.setIK) return;
@@ -263,6 +274,296 @@ export class Director {
     }, 'linear').then(() => list.forEach(a => (a.userData.skin.emissiveIntensity = 0)));
   }
 
+  // ---------- numbers and telephones ----------
+  // Fingers held up, palm to you: up to 5 on the right hand, the rest on the left (both, for 6 to 10). With a
+  // text it is also said. The hands stay up for the next number; { n: null } puts them down.
+  async do_fingers(s) {
+    const a = this.actors[s.who], V = THREE.Vector3;
+    if (s.n == null) { for (const S of ['R', 'L']) if (a.showing?.[S]) a.release(S); a.showing = null; return this.wait(s.seconds ?? .5); }
+    const only = a.phone ? 'L' : 'R', want = { [only]: Math.min(5, s.n) };      // (the hand with the phone in it is taken)
+    if (s.n > 5 && !a.phone) want.L = s.n - 5;
+    const up = a.showing ||= {}; let fresh = false;
+    for (const S of ['R', 'L']) {
+      if (want[S] == null) { if (up[S]) { a.release(S); delete up[S]; } continue; }
+      a.handPose[S] = `n${want[S]}`;
+      if (up[S]) continue;
+      up[S] = fresh = true;
+      const out = new V(S === 'L' ? 1 : -1, 0, 0).applyQuaternion(a.group.quaternion), f = new V(0, 0, 1).applyQuaternion(a.group.quaternion);
+      const spot = a.shoulderWorld(S).addScaledVector(f, .22).addScaledVector(out, .06).add(new V(0, .04, 0));
+      a.setIK(S, () => spot.clone(), [S === 'L' ? .45 : -.45, -1, -.1]);
+      a.palm[S] = () => this.pos('you').sub(spot).setY(0).normalize();
+    }
+    await this.wait(fresh ? .6 : .18);
+    if (s.text) await this.do_say({ face: 'you', after: .15, ...s });
+  }
+  // Things light up one after another, as they are counted.
+  async do_pulse(s) {
+    for (const n of s.names) {
+      const o = this.world.objects[n];
+      this.tween(s.each ?? .6, k => o.userData.glow?.(Math.sin(k * Math.PI)));
+      await this.wait(s.each ?? .6);
+    }
+  }
+  // Numbers in words, 0 to 10 (f: una). lower case, or as the start of a sentence.
+  number(n, f = false, small = false) {
+    const w = f && n === 1 ? 'una' : ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez'][n];
+    return small ? w : w[0].toUpperCase() + w.slice(1);
+  }
+  numberKey(n) { return n === 10 ? '🔟' : `${n}\uFE0F\u20E3`; }
+  // The number somebody said: the last one, so that counting aloud up to it is right too. null: none heard.
+  numberIn(text) {
+    const W = { cero: 0, uno: 1, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, sinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, dies: 10 };
+    const all = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).map(w => /^\d+$/.test(w) ? (+w > 10 && /^1?2?3?4?5?6?7?8?9?(10)?$/.test(w) ? (w.endsWith('10') ? 10 : +w.at(-1)) : +w) : W[w]).filter(n => n != null);
+    return all.length ? all.at(-1) : null;
+  }
+  // "How many?" with one right answer. A second, easier try offers two numbers; true if they got it.
+  async askNumber(s, n) {
+    const low = n >= 10 || (n > 1 && Math.random() < .5) ? n - 1 : n;
+    for (let i = 0; i < (this.quiet ? 1 : 2); i++) {
+      await this.do_say({ who: s.who, face: 'you', after: .1, smile: 0, text: i ? `¿${this.number(low)} ${low + 1 === 8 ? 'u' : 'o'} ${this.number(low + 1, false, true)}? 🔢` : s.text, label: i ? null : s.label });
+      this.right = this.number(n, false, true);
+      const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 8, label: i ? null : s.record });
+      this.lastHeard = heard;
+      const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.numberIn(t) === n)
+        || (said.every(t => this.numberIn(t) == null) && !!this.matchInfo(heard, { ok: { match: [this.right] } }));
+      this.ui.heard(ok ? this.right : heard.text, ok);
+      await this.wait(.5);
+      this.quiet = !heard.text && (i === 1 || this.quiet);                // (someone who only watches isn't kept waiting twice every time)
+      if (ok) return true;
+      if (!heard.text && this.quiet) break;
+    }
+    return false;
+  }
+  // Fingers held up, a different number every time, also when it is watched again.
+  async do_fingerQuiz(s) {
+    const seen = this.fingersSeen ||= [];
+    for (let i = 0; i < (s.rounds || 3); i++) {
+      const pool = Array.from({ length: 10 }, (_, k) => k + 1).filter(n => !seen.includes(n) && (i !== 0 || n <= 5)), n = pool[Math.floor(Math.random() * pool.length)];
+      seen.push(n); if (seen.length > 6) seen.shift();
+      await this.do_fingers({ who: s.who, n });
+      const got = await this.askNumber({ ...s, text: i ? s.again : s.text, label: i ? null : s.label, record: i ? null : s.record }, n);
+      const label = { target: s.who, word: `${this.numberKey(n)} ${this.number(n, false, true)}`, seconds: 3 };
+      if (got) await this.do_say({ who: s.who, text: `¡${this.number(n)}! ¡Muy bien! 😄`, face: 'you', label });
+      else for (let k = n > 5 ? 5 : 1; k <= n; k++) await this.do_fingers({ who: s.who, n: k, text: this.number(k) + '.', label: k === n ? label : null });      // counted together
+    }
+    await this.do_fingers({ who: s.who, n: null });
+  }
+  // The names of what there is to count just now: ["libro1", "libro2" ...]
+  counted(kind) { return this.world.count[kind].names.slice(0, this.world.count[kind].n); }
+  // Someone counts things aloud, each one lighting up; "touch": with a finger on each.
+  async do_countUp(s) {
+    const a = this.actors[s.who], names = this.counted(s.kind);
+    const V = THREE.Vector3, at = new V(); let started = false;
+    if (s.touch) { a.handPose.R = 'point'; if (s.wall) this.faceTo(a, names[names.length >> 1]); await this.wait(s.wall ? 1 : .3); }      // (the finger is out before the arm sets off)
+    for (const [i, name] of names.entries()) {
+      const to = this.pos(name);
+      if (s.touch) {
+        a.look = () => this.pos(name);
+        if (!started) {
+          at.copy(to); started = true;
+          a.setIK('R', () => a.fingerOn(at), s.pole || [-.4, -1, -.3]);
+          a.palm.R = () => new V(0, -1, 0);
+          await this.wait(.75);
+        } else {
+          const from = at.clone(), up = s.wall ? new V(0, 0, .03) : new V(0, .03, 0);      // lifted off one, down on the next
+          await this.tween(.26 + from.distanceTo(to) * .9, k => { at.lerpVectors(from, to, k).addScaledVector(up, Math.sin(k * Math.PI)); });
+        }
+      }
+      if (s.touch) a.tapping = { name, at };                             // (measured: tools/play.html)
+      const o = this.world.objects[name];
+      this.tween(1, k => o.userData.glow?.(Math.sin(Math.min(1, k * 1.2) * Math.PI)));
+      await this.do_say({ who: s.who, text: this.number(i + 1, s.f) + '.', face: s.touch ? null : 'you', after: .05, smile: 0, keepLook: s.touch,
+        label: { target: name, word: `${this.numberKey(i + 1)} ${this.number(i + 1, s.f, true)}`, seconds: 1.1 } });
+    }
+    if (s.touch) { a.tapping = null; a.release('R'); await this.wait(.3); }
+    if (s.total) await this.do_say({ who: s.who, text: `¡${this.number(names.length)} ${s.total}`, face: 'you', gesture: 'nod' });
+  }
+  // How many are there of ...? A few kinds of things each time; watched again, it goes on to other things.
+  async do_countThings(s) {
+    // Things whose number never changes (once) are asked about once and never again, not even on another visit: the
+    // second time it would be memory. Coins and calendar days are new each time they come up (renew).
+    if (!this.seenOnce) { try { this.seenOnce = JSON.parse(localStorage.getItem('barrierless.counted') || '[]'); } catch { this.seenOnce = []; } }
+    const all = Object.keys(s.things).filter(k => !(s.things[k].once && this.seenOnce.includes(k))), bag = this.thingBag ||= [];
+    const fill = () => { const rest = all.filter(k => !bag.includes(k) && k !== this.lastThing); while (rest.length) bag.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]); };
+    if (!this.lastThing) { fill(); if (all.includes(s.first)) { bag.splice(bag.indexOf(s.first), 1); bag.unshift(s.first); } }
+    for (let i = 0; i < (s.rounds || 3); i++) {
+      if (!bag.length) fill();
+      const kind = this.lastThing = bag.shift(), th = s.things[kind];
+      if (th.once) { this.seenOnce.push(kind); all.splice(all.indexOf(kind), 1); try { localStorage.setItem('barrierless.counted', JSON.stringify(this.seenOnce)); } catch {} }
+      if (th.renew) this.world.renew(kind);
+      const { n, kind: sort } = this.world.count[kind];
+      this.lookGoal = null;
+      await Promise.all([
+        this.do_say({ who: th.who || s.who, text: th.look, point: th.point || th.at, label: { target: th.at, word: th.word, seconds: 3.5 } }),
+        this.wait(.35).then(() => this.do_camera({ to: th.camera.to, look: th.camera.look, duration: 1.7 })),
+      ]);
+      const got = await this.askNumber({ who: s.who, text: th.asks?.[sort] || th.ask, record: i ? null : s.record }, n);
+      const total = `¡${this.number(n)} ${th.noun}! ¡Muy bien! ${th.emoji}`, label = { target: th.at, word: `${this.numberKey(n)} ${this.number(n, false, true)} ${th.noun}`, seconds: 3 };
+      if (got) await Promise.all([this.do_say({ who: s.who, text: total, face: 'you', label }), this.do_pulse({ names: this.counted(kind), each: .22 })]);
+      else { await this.do_say({ who: s.who, text: s.together, face: 'you' }); await this.do_countUp({ who: s.who, kind, f: th.f }); await this.do_say({ who: s.who, text: total, face: 'you', label }); }
+      this.relaxArm(this.actors[s.who]);
+    }
+    if (s.back) await this.do_camera({ ...s.back, duration: 1.6 });
+  }
+  // Where the phone lies in a right hand: its back in the palm, its top at the fingertips.
+  phoneInHand(a) { return a.phoneSpot(); }
+  async do_takePhone(s) {
+    const a = this.actors[s.who], o = this.world.objects[s.object], V = THREE.Vector3;
+    const home = { p: o.position.clone(), q: o.quaternion.clone(), parent: o.parent };
+    const over = () => a.palmOn('R', o.getWorldPosition(new V()).add(new V(0, .006, 0)));
+    let high = .09;
+    a.look = () => o.getWorldPosition(new V());
+    a.setIK('R', () => over().add(new V(0, high, 0)), [-.25, -.35, -1]);
+    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 1, 0); a.handPose.R = 'open';      // (elbow behind, hand level: the fingers know which way to point)
+    await this.wait(.6);
+    await this.tween(.35, k => { high = .09 * (1 - k); });
+    a.handPose.R = 'phone';
+    await this.wait(.25);
+    a.bones.hand_r.attach(o);                                          // from now on it goes where the hand goes
+    a.phone = { o, home, name: s.object }; o.userData.held = true;
+    // it lies face down: the palm has it by its back already, and turning the hand over turns the screen up
+    this.phoneTo(a, s.to || 'read');
+    const p0 = o.position.clone(), q0 = o.quaternion.clone(), h = a.bones.hand_r;
+    a.phone.under = { p: p0.clone(), q: q0.clone() };                  // how it lay under the palm: it goes back to that to be put down
+    await this.tween(.8, k => {
+      const g = this.phoneInHand(a), inv = h.getWorldQuaternion(new THREE.Quaternion()).invert();
+      o.position.lerpVectors(p0, h.worldToLocal(g.p), k); o.quaternion.slerpQuaternions(q0, inv.multiply(g.q), k);
+    });
+  }
+  phoneTo(a, to) {
+    const V = THREE.Vector3, turn = v => v.applyQuaternion(a.group.quaternion), head = () => a.bones.Head.getWorldPosition(new V());
+    a.gripAxis.R = null;
+    const p = a.phone, turnNo = p ? p.no = (p.no || 0) + 1 : 0, h = a.bones.hand_r;
+    if (to === 'ear') {
+      // The earpiece on the ear, the screen against the cheek, the other end toward the corner of the mouth. The
+      // hand comes in from the side; once there, the phone keeps still against the head and the hand goes with it.
+      const ear = a.phoneAtEar(p.o), H = a.bones.Head; let off = .09;
+      const place = () => ({ p: H.localToWorld(ear.p.clone()), n: ear.n.clone().applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion())) });
+      a.setIK('R', () => { const e = place(); return e.p.addScaledVector(e.n, off).add(a.phoneOff || new V()); }, [-.45, -1, .3]);
+      a.palm.R = () => place().n.negate();
+      a.look = () => this.pos('you');
+      (async () => {
+        await this.wait(.35);
+        if (p.no !== turnNo) return;
+        H.attach(p.o); p.at = 'ear';
+        const p0 = p.o.position.clone(), q0 = p.o.quaternion.clone(), s0 = off, cm = H.getWorldScale(new V()).x;
+        await this.tween(.5, k => { if (p.no !== turnNo) return; off = s0 * (1 - k); p.o.position.lerpVectors(p0, ear.p.clone().addScaledVector(ear.n, off / cm), k); p.o.quaternion.slerpQuaternions(q0, ear.q, k); });
+      })();
+    } else {
+      const show = to === 'show', spot = a.shoulderWorld('R').add(turn(show ? new V(.02, -.03, .3) : new V(.1, -.09, .27)));
+      a.setIK('R', () => spot.clone(), [-.55, -1, -.1]);
+      a.palm.R = show ? () => this.pos('you').sub(spot).normalize() : () => head().sub(spot).normalize();
+      a.look = show ? () => this.pos('you') : () => a.phone?.o.getWorldPosition(new V()) || this.pos('you');
+    }
+    a.handPose.R = to === 'ear' ? 'phoneEar' : 'phone';
+    if (to !== 'ear' && p?.at === 'ear') {                             // away from the ear: it goes back to lying in the hand
+      h.attach(p.o); p.at = null;
+      const p0 = p.o.position.clone(), q0 = p.o.quaternion.clone();
+      this.tween(.45, k => { if (p.no !== turnNo) return; const g = a.phoneSpot(), inv = h.getWorldQuaternion(new THREE.Quaternion()).invert(); p.o.position.lerpVectors(p0, h.worldToLocal(g.p), k); p.o.quaternion.slerpQuaternions(q0, inv.multiply(g.q), k); });
+    }
+  }
+  async do_phone(s) { this.phoneTo(this.actors[s.who], s.to); await this.wait(s.seconds ?? .7); }
+  async do_putPhone(s) {
+    const a = this.actors[s.who], V = THREE.Vector3; if (!a.phone) return;
+    const { o, home } = a.phone, h = a.bones.hand_r;
+    a.look = () => home.p.clone();
+    let high = .13;
+    a.setIK('R', () => a.palmOn('R', home.p.clone().add(new V(0, .006 + high, 0))), [-.25, -.35, -1]);
+    a.palm.R = () => new V(0, -1, 0); a.gripAxis.R = () => new V(0, 1, 0);
+    // it turns over under the palm while the hand is still in the air, then goes straight down, flat
+    const { p: pu, q: qu } = a.phone.under, p0 = o.position.clone(), q0 = o.quaternion.clone();
+    await this.tween(.9, k => {
+      o.position.lerpVectors(p0, pu, k); o.quaternion.slerpQuaternions(q0, qu, k);
+    });
+    await this.tween(.45, k => {
+      high = .13 * (1 - k);
+      const w = h.worldToLocal(home.p.clone().add(new V(0, high, 0))), q = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(home.q);
+      o.position.lerpVectors(pu, w, k); o.quaternion.slerpQuaternions(qu, q, k);
+    });
+    home.parent.attach(o); o.position.copy(home.p); o.quaternion.copy(home.q);
+    o.userData.held = false; a.phone = null; this.audio.clink?.();
+    await this.letGo(a, o);
+    a.release('R'); a.look = null;
+  }
+
+  // Your own telephone, on the screen: he says his number one digit at a time and you type it. A wrong key is
+  // never called wrong: he just says that digit again, with his fingers up if he can, and then the key lights up.
+  async do_dial(s) {
+    const a = this.actors[s.who];
+    if (s.digits === 'random') {                                        // (8 digits: one short of a real number)
+      const n = [6]; while (n.length < 8) { const d = Math.floor(Math.random() * 10); if (d !== n.at(-1)) n.push(d); }
+      s = { ...s, digits: n.map(d => ({ digit: String(d), text: this.number(d) + '.' })) };
+    }
+    this.dialled = s.digits.map(d => d.digit).join('');
+    this.ui.phone({ mode: 'dial', name: s.name, total: s.digits.length });
+    let silent = 0;                                                    // digits in a row with no key pressed at all: don't keep someone who only watches waiting
+    for (const d of s.digits) {
+      let pressed = false;
+      for (let i = 0; ; i++) {
+        if (i === 0 || i === 2) await this.do_say({ who: s.who, text: d.text, face: 'you', after: .05, smile: 0 });
+        else if (i === 1) {
+          if (+d.digit > 0 && +d.digit < 6) await this.do_fingers({ who: s.who, n: +d.digit });
+          await this.do_say({ who: s.who, text: d.text, face: 'you', after: .1, label: { target: s.who, word: `${d.digit}\uFE0F\u20E3 ${d.text.replace('.', '').toLowerCase()}`, seconds: 2.5 } });
+        }
+        const key = await this.ui.phoneKey(silent ? 3 : i ? 6 : 8, d.digit, silent ? 2 : i);
+        if (key != null) pressed = true;
+        if (key === d.digit || i > 2 || (silent && key == null)) break;                             // (after that it is filled in for you)
+        if (key != null) a.laugh(1.2);
+      }
+      silent = pressed ? 0 : silent + 1;
+      this.audio.key?.(+d.digit);
+      this.ui.phoneDigit(d.digit);
+      if (a.showing) await this.do_fingers({ who: s.who, n: null, seconds: .2 });
+    }
+    await this.wait(.5);
+  }
+  // The other way round: a made-up number is on your screen, and you read it out, a few digits at a time.
+  async do_tell(s) {
+    const a = this.actors[s.who];
+    if (s.choices) { this.told = ((this.told ?? Math.floor(Math.random() * s.choices.length)) + 1) % s.choices.length; s = { ...s, groups: s.choices[this.told] }; }
+    this.ui.phone({ mode: 'mine', name: s.name, groups: s.groups.map(g => g.digits) });
+    for (const [n, g] of s.groups.entries()) {
+      this.ui.phoneGroup(n);
+      if (n === 0) await this.do_say({ who: s.who, text: s.text, face: 'you', after: .1, label: s.label });
+      for (let i = 0; i < 2; i++) {
+        this.right = g.digits;
+        const heard = await this.voice.listen({ ui: this.ui, seconds: s.listenSeconds || 7, label: n === 0 && i === 0 ? s.record : null });
+        this.lastHeard = heard;
+        const said = [heard.text, ...(heard.alts || [])].filter(Boolean), ok = said.some(t => this.digitsOf(t).includes(g.digits)) || (i > 0 && said.some(t => /^\s*s[ií]\b/i.test(t)));
+        this.ui.heard(ok ? g.text.replace(/[.\s]+$/, '') : heard.text, ok);
+        await this.wait(.5);
+        if (ok || i) break;
+        await this.do_say({ who: s.who, text: g.ask, face: 'you', gesture: 'nod', after: .1 });      // "¿Seis, cinco?" : he helps, and you can just say yes
+      }
+      a.look = () => a.phone?.o.getWorldPosition(new THREE.Vector3()) || this.pos('you');       // he types it in, saying it
+      for (const d of g.digits) { this.audio.key?.(+d); await this.wait(.22); }
+      await this.do_say({ who: s.who, text: g.text, after: .2, smile: 0 });
+    }
+    this.ui.phoneGroup(s.groups.length);
+    await this.wait(.4);
+  }
+  // The digits in what was said: "seis cinco", "6 5" and "65" are all 65.
+  digitsOf(text) {
+    const W = { cero: 0, uno: 1, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, sinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9 };
+    return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).map(w => /^\d+$/.test(w) ? w : W[w] ?? '').join('');
+  }
+  // A call. from "you": you press the green key and their phone rings. Otherwise yours rings and you pick up. Then `steps`.
+  async do_call(s) {
+    const a = this.actors[s.who], mine = s.from === 'you';
+    s = { ...s, digits: s.digits || this.dialled || '' };
+    this.ui.phone({ mode: mine ? 'call' : 'incoming', name: s.name, digits: s.digits });
+    let on = true;
+    const ring = async () => { while (on) { this.audio.ring?.(mine ? .55 : 1); await this.wait(2.2); } };
+    if (mine) { await this.ui.phoneKey(9, 'call', 0); ring(); this.ui.phone({ mode: 'calling', name: s.name, digits: s.digits }); await this.wait(.9); a.look = () => a.phone.o.getWorldPosition(new THREE.Vector3()); await this.wait(1.2); }
+    else { this.phoneTo(a, 'ear'); await this.wait(.5); ring(); await this.ui.phoneKey(10, 'call', 0); }
+    on = false; this.audio.ringStop?.();
+    this.ui.phone({ mode: 'talking', name: s.name, digits: s.digits });
+    if (mine) { this.phoneTo(a, 'ear'); await this.wait(.8); }
+    await this.run(s.steps || []);
+    this.audio.key?.(0); this.ui.phone(null);
+    this.phoneTo(a, 'read'); await this.wait(.6);
+  }
+
   // ---------- steps ----------
   async do_parallel(s) {
     for (const x of s.steps) { const a = x.do === 'walk' && this.actors[x.who]; if (a) { a.chain = null; a.after = []; } }      // (a walk of its own: nothing follows it)
@@ -310,8 +611,9 @@ export class Director {
       if (!again) return;
       await this.fade(1);
       token.dead = true;                                               // leftovers of the last time through stop
-      this.voice.stop?.();
+      this.voice.stop?.(); this.ui.phone?.(null); this.audio.ringStop?.();
       for (const { a, p, yaw, target } of snap.people) {
+        a.phone = null; a.showing = null;
         if (a.chain) a.chain.dead = true;
         if (a.goal) { const g = a.goal; a.goal = null; g.resolve(); }
         a.speed = 0;
@@ -325,6 +627,7 @@ export class Director {
         parent?.add(o); o.position.copy(p); o.quaternion.copy(q); o.scale.copy(size);
         o.userData.held = held; o.userData.yours = yours; put?.();
       }
+      this.world.shuffle?.();                                          // new amounts to count: understood, not remembered
       this.camBase.copy(snap.cam); this.lookAt.copy(snap.look); this.lookGoal = snap.lookGoal;
       for (const [d, ang] of snap.doors) d.set(ang);
       await this.wait(.3);
@@ -352,8 +655,17 @@ export class Director {
   }
 
   // The learner's name, guessed from their last answer ("me llamo Abdo", "je m'appelle Abdo", "I'm Abdo", or just "Abdo").
+  // The learner's name, remembered on this computer from one scene to the next. {me} in a line is this name
+  // (and the line still works without one); {name} is the name just heard, which is then remembered.
+  get myName() { if (this.me_ == null) try { this.me_ = localStorage.getItem('barrierless.me') || ''; } catch { this.me_ = ''; } return this.me_; }
+  set myName(n) { if (!n) return; this.me_ = n; try { localStorage.setItem('barrierless.me', n); } catch {} }
+  withName(text) {
+    if (text.includes('{name}')) { const n = this.heardName(); this.myName = n; text = text.replace(/\{name\}/g, n).replace(/,\s*([!?])/g, '$1'); }
+    if (text.includes('{me}')) text = text.replace(/\{me\}/g, this.myName).replace(/,\s*([!?])/g, '$1').replace(/([¡¿])\s*,\s*(\p{L})/gu, (_, m, c) => m + c.toUpperCase());
+    return text;
+  }
   heardName() {
-    const t = (this.lastHeard?.text || '').trim().replace(/[.!?¡¿,]/g, '');
+    const t = (this.lastHeard?.text || '').trim().replace(/[.!?¡¿,]/g, '').replace(/\s+(y|e|and|et|encantad[oa]|mucho|gracias)\b.*$/i, '');
     const m = t.match(/(?:me llamo|mi nombre es|je m'appelle|je m’appelle|my name is|i'm|i am|call me|soy|c'est|moi c'est)\s+(.+)$/i);
     const name = (m ? m[1] : t.split(/\s+/).slice(-1)[0] || '').split(/\s+/).slice(0, 2).join(' ');
     return name ? name[0].toUpperCase() + name.slice(1) : '';
@@ -361,11 +673,11 @@ export class Director {
 
   async do_say(s) {
     const a = this.actors[s.who];
-    if (s.text.includes('{name}')) s = { ...s, text: s.text.replace(/\{name\}/g, this.heardName()).replace(/,\s*([!?])/g, '$1') };
+    if (/\{(name|me)\}/.test(s.text)) s = { ...s, text: this.withName(s.text) };
     if (s.face && a.offerTo && s.face !== a.offerTo) await this.settleArm(a);
     if (s.face) this.faceTo(a, s.face);
     if (s.point) this.point(a, s.point);
-    this.setLooks(a, s);
+    if (!s.keepLook) this.setLooks(a, s);
     // friendly words come with a smile, and the one they are said to smiles back a little
     if (a.smile && (s.smile ?? FRIENDLY.test(s.text))) {
       a.smile(s.smile || .85, 3.5);
@@ -1553,6 +1865,7 @@ export class Director {
       }
       const hit = this.matchInfo(heard, s.branches), branch = hit?.branch;
       this.ui.heard(hit ? hit.fixed : heard.text, !!branch);
+      if (branch && s.name) this.myName = this.heardName();               // ("name": true : the question was what they are called)
       if (branch) { await this.wait(.6); return this.run(branch.steps); }
       await this.wait(.6);
     }
@@ -1635,7 +1948,7 @@ export class Director {
   // answers; the learner may ask things back, up to s.maxTurns (default 4) times, before the lesson goes on.
   // Returns { branch } to go on with, or { heard } to compare with the word list when the AI isn't there.
   async talkOver(s, asked, heard) {
-    const m = this.table ||= { history: [], notes: {} };                 // what was said, and what each person remembers of the learner
+    const m = this.table ||= { history: [], notes: this.myName ? { [s.who]: [`The learner is called ${this.myName}.`] } : {} };                 // what was said, and what each person remembers of the learner
     const say = (who, text) => m.history.push({ who, text });
     const choices = Object.fromEntries(Object.entries(s.branches).map(([k, b]) => [k, b.means || b.match.slice(0, 4).join(', ')]));
     say(s.who, asked);

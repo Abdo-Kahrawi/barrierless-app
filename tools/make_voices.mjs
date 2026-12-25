@@ -27,9 +27,10 @@ for (const name of names) {
   (function walk(x) {
     if (Array.isArray(x)) return x.forEach(walk);
     if (!x || typeof x !== 'object') return;
-    if (x.who in scene.actors) for (const t of [x.text, x.retryText, x.opening]) if (typeof t === 'string' && !t.includes('{name}') && speakable(t)) lines.set(`${x.who}|${speakable(t)}`, { who: x.who, text: speakable(t), tone: x.tone });
+    if (x.who in scene.actors) for (const t of [x.text, x.retryText, x.opening, x.ask]) if (typeof t === 'string' && !/\{(name|me)\}/.test(t) && speakable(t)) lines.set(`${x.who}|${speakable(t)}`, { who: x.who, text: speakable(t), tone: x.tone });
     Object.values(x).forEach(walk);
   })(scene.steps);
+  for (const [who, all] of Object.entries(scene.lines || {})) for (const t of all) lines.set(`${who}|${speakable(t)}`, { who, text: speakable(t) });      // put together while playing
 
   const dir = path.join(ROOT, 'audio', name), mf = path.join(dir, 'manifest.json');
   const manifest = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, 'utf8')) : {}, todo = [], mute = new Set();

@@ -59,7 +59,18 @@
   "steps": [
     {"do": "wait", "seconds": 1.2},
     {"do": "say", "who": "carmen", "text": "¡Buenos días! ☀️", "face": "you", "gesture": "nod", "label": {"target": "carmen", "word": "buenos días ☀️", "seconds": 3}},
-    {"do": "say", "who": "antonio", "text": "Buenos días.", "face": "you", "gesture": "nod"},
+    {"do": "ask", "who": "antonio", "name": true, "gesture": "nod", "text": "Buenos días. ¿Cómo te llamas? 🙂", "retryText": "Yo me llamo Antonio. ¿Y tú? 🙂", "retryGesture": "pointSelf", "label": {"target": "antonio", "word": "¿cómo te llamas? 🙂", "seconds": 3.5}, "retries": 1, "record": "you saying your name",
+      "branches": {
+        "name": {"match": ["\\p{L}+", "me llamo", "soy", "mi nombre es"], "steps": [
+          {"do": "say", "who": "antonio", "text": "¡Encantado, {me}! 😊", "face": "you", "gesture": "nod", "label": {"target": "antonio", "word": "encantado 😊", "seconds": 3}}
+        ]},
+        "quiet": {"match": [], "steps": [
+          {"do": "say", "who": "antonio", "text": "¡Encantado! 😊", "face": "you", "gesture": "nod"}
+        ]}
+      }, "fallback": "quiet"},
+    {"do": "say", "who": "antonio", "text": "Yo me llamo Antonio.", "face": "you", "gesture": "pointSelf", "label": {"target": "antonio", "word": "Antonio 👨", "seconds": 3}},
+    {"do": "say", "who": "carmen", "text": "Yo soy Carmen. ¡La mamá! 😄", "face": "you", "gesture": "pointSelf", "label": {"target": "carmen", "word": "Carmen 👩", "seconds": 3}},
+    {"do": "say", "who": "diego", "text": "¡Y yo me llamo Diego! 😄", "face": "you", "gesture": "pointSelf", "label": {"target": "diego", "word": "Diego 👦", "seconds": 3}},
     {"do": "ask", "group": "familia", "who": "diego", "gesture": "nod", "text": "¡Buenos días! 👋", "retryText": "¿Buenos días? ☀️", "label": {"target": "diego", "word": "buenos días ☀️", "seconds": 3}, "retries": 1, "record": "you saying buenos días",
       "branches": {
         "hello": {"means": "they greet back, in any way", "match": ["buenos", "días", "buen", "día", "hola", "bueno"], "steps": [

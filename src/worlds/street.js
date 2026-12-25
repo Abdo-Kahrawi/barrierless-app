@@ -159,7 +159,7 @@ function building(scene, { x0, x1, z0, z1, h, side }, r, opts) {
   scene.add(m);
   // 3D details: cornice, awning over the shop
   const fx = side === 'right' ? x0 : x1, dir = side === 'right' ? -1 : 1;
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(.5, .35, w + .2), std(opts.trim));
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(.5, .35, w - .04), std(opts.trim));
   cornice.position.set(fx + dir * .2, h - .2, (z0 + z1) / 2); cornice.castShadow = true; scene.add(cornice);
   if (opts.paris) parisTop(scene, { fx, dir, z0, z1, h, w }, r);
   const door = opts.sign && shopfront(scene, { fx, dir, z0, z1 }, opts, r, kind, depth);
@@ -212,9 +212,9 @@ function parisTop(scene, { fx, dir, z0, z1, h, w }, r) {
   }
   // mansard: a steep zinc slope set back from the facade, with dormer windows
   const mh = 2.6, slope = 1.25;
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.9, w), zinc());
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.9, w - .03), zinc());
   roof.position.set(fx - dir * .45, h + 1.25, zc); roof.rotation.z = dir * -(Math.PI / 2 - slope); roof.castShadow = true; scene.add(roof);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(5, .2, w), zinc()); top.position.set(fx - dir * 3.4, h + mh, zc); scene.add(top);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(5, .2, w - .06), zinc()); top.position.set(fx - dir * 3.4, h + mh, zc); scene.add(top);
   const back = new THREE.Mesh(new THREE.BoxGeometry(4.2, mh, w - .02), zinc()); back.position.set(fx - dir * 3.0, h + mh / 2, zc); scene.add(back);
   const cols = Math.max(2, Math.floor(w / 2.4)), gap = w / cols;
   for (let c = 0; c < cols; c++) {
@@ -620,7 +620,7 @@ function house(scene, spec = HOUSE) {
     const y = fl === 0 ? 1.3 : 1.3 + fl * 3;
     box(front - .06, front + .02, y - .1, y + 1.7, z - .7, z + .7, trim);
     const pane = new THREE.Mesh(new THREE.BoxGeometry(.02, 1.55, 1.25), glassM); pane.position.set(front - .07, y + .75, z); scene.add(pane);
-    const mull = new THREE.Mesh(new THREE.BoxGeometry(.03, 1.55, .05), trim); mull.position.set(front - .09, y + .75, z); scene.add(mull);
+    const mull = new THREE.Mesh(new THREE.BoxGeometry(.03, 1.57, .05), trim); mull.position.set(front - .09, y + .75, z); scene.add(mull);
     const sill = new THREE.Mesh(new THREE.BoxGeometry(.2, .06, 1.6), trim); sill.position.set(front - .12, y - .12, z); scene.add(sill);
     if (fl > 0) {
       const fb = new THREE.Mesh(new THREE.BoxGeometry(.25, .2, 1.3), std('#5b3b26')); fb.position.set(front - .2, y - .02, z); scene.add(fb);
@@ -682,7 +682,7 @@ export function buildStreet(scene, { style } = {}) {
   for (const [x, w] of [[3.5, 3], [-6.5, 3]]) {
     const sw = new THREE.Mesh(new THREE.BoxGeometry(w, .3, 200), new THREE.MeshStandardMaterial({ map: paving, roughness: .9 }));
     sw.position.set(x, -.15, 15); sw.receiveShadow = true; scene.add(sw);
-    const kerb = new THREE.Mesh(new THREE.BoxGeometry(.18, .32, 200), std('#9a958c'));
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(.18, .32, 199.9), std('#9a958c'));
     kerb.position.set(x > 0 ? 2.05 : -5.05, -.14, 15); kerb.receiveShadow = true; scene.add(kerb);
   }
   // lane markings and a zebra crossing

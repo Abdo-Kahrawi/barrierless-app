@@ -101,6 +101,48 @@ export class UI {
     });
   }
 
+  // Your telephone (phone(null) puts it away). mode: dial (type their number), call (the green key), calling,
+  // incoming (it rings: green key), talking, mine (your own made-up number, read out a group at a time).
+  phone(o) {
+    let el = document.getElementById('phone');
+    if (!o) { el?.classList.add('away'); this.keyDone?.(null); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'phone'; el.className = 'away'; document.body.appendChild(el); void el.offsetWidth; }
+    const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, ''].map(k => k === '' ? '<i></i>' : `<button class="key" data-key="${k}">${k}</button>`).join('');
+    const digits = o.digits || '', pairs = t => t.replace(/(..)(?=.)/g, '$1 ');
+    el.dataset.mode = o.mode; this.phoneTyped = digits;
+    el.innerHTML = `<div class="notch"></div><div class="who"><span class="face">${o.mode === 'mine' ? '📱' : '👦🏻'}</span><b></b></div>
+      <div class="num">${o.mode === 'mine' ? o.groups.map(g => `<span class="grp">${g.split('').join(' ')}</span>`).join('') : o.mode === 'dial' ? '' : pairs(digits)}</div>
+      ${o.mode === 'dial' ? `<div class="keys">${keys}</div>` : ''}
+      ${['call', 'incoming', 'calling', 'talking'].includes(o.mode) ? `<button class="green ${o.mode}" data-key="call" ${['call', 'incoming'].includes(o.mode) ? '' : 'disabled'}>📞</button>` : ''}`;
+    el.querySelector('.who b').textContent = o.name || '';
+    if (o.mode === 'dial') this.phoneTotal = o.total;
+    this.phoneDots();
+    el.onclick = e => { const k = e.target.closest('[data-key]')?.dataset.key; if (k != null) this.keyDone?.(k); };
+    el.classList.remove('away');
+  }
+  phoneDots() {
+    const el = document.getElementById('phone'); if (el?.dataset.mode !== 'dial') return;
+    const all = this.phoneTyped.padEnd(this.phoneTotal, '·');
+    el.querySelector('.num').textContent = all.replace(/(..)(?=.)/g, '$1 ');
+  }
+  phoneDigit(d) { this.phoneTyped += d; this.phoneDots(); }
+  phoneGroup(n) { document.querySelectorAll('#phone .grp').forEach((g, i) => { g.classList.toggle('now', i === n); g.classList.toggle('done', i < n); }); }
+  // The next key pressed on it, by mouse or keyboard; null if nothing is pressed in time. From the second
+  // repeat on (`tries`), the key that is wanted lights up.
+  phoneKey(seconds, want, tries = 0) {
+    const el = document.getElementById('phone'), key = el.querySelector(`[data-key="${want}"]`);
+    if (tries > 1 || want === 'call') key?.classList.add('hint');
+    return new Promise(resolve => {
+      const press = e => { if (/^\d$/.test(e.key) && want !== 'call') done(e.key); else if (e.key === 'Enter' && want === 'call') done('call'); };
+      const done = k => { if (this.keyDone !== done) return; this.keyDone = null; clearTimeout(t); removeEventListener('keydown', press); key?.classList.remove('hint');
+        const b = k != null && el.querySelector(`[data-key="${k}"]`); if (b) { b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 180); }
+        resolve(k); };
+      const t = setTimeout(() => done(null), seconds * 1000);
+      this.keyDone = done;
+      addEventListener('keydown', press);
+    });
+  }
+
   // Fallback when there is no speech recognition (e.g. Firefox) or no microphone.
   typeAnswer() {
     const form = document.getElementById('typed'), input = document.getElementById('typed-input');

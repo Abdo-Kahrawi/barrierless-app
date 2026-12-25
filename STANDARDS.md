@@ -51,6 +51,12 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Nothing of the inside of a house shows round a closed door, and whoever opens it has light on their face. **[look]**
 - Nobody waves at someone standing right in front of them, as at a door: they nod and smile, and shake hands when they give their names. The learner has their hand shaken too (scene field `you`, `"b": "you"`). Waves are for across the street, and goodbyes. **[look]**
 - Greetings follow the country: la bise in France, a hug or handshake in Spain. **[look]**
+- Someone picking a thing up off a surface beside them has the elbow behind, so the forearm slants down to it: a forearm hanging straight down leaves the wrist no direction, and it flips. **[check: twitches and reach]**
+- A phone lies face down: the palm takes it by its back, and turning the hand over shows the screen. Nothing held ever passes through the fingers. **[look]**
+- The thumb is always where a thumb can be: across the palm, under the folded fingers, for 1 to 4; out to the side, relaxed, for 5. Never sunk into the palm. **[look: close up]**
+- Someone sitting points with the arm on the side the thing is on, and turns at the waist: the arm never crosses the body or goes round behind the shoulder, and the finger stops short of the thing. **[look: every object pointed at]**
+- A phone at the ear: earpiece on the ear, screen against the cheek, the other end toward the mouth, fingers round its edge, elbow down. It rests on the skin, never inside the head. **[check: 0.3 cm]**
+- Someone counting things with a finger touches each one: within 1.5 cm. **[check]**
 
 ## 4. Teaching
 - No translation anywhere. App words are in the language being learned, with an emoji. **[look]**
@@ -66,6 +72,14 @@ The bar is the Spanish greeting (`hola`) and the Spanish breakfast (`desayuno`).
 - Choices are real: what the learner picks is what they get, in first person, in view. **[look]**
 - People at a table are people, not a script: a question may have a `group` (scene `agents`) whose members share one model, each with a small memory of their own and of what the learner told them. They go by what was meant, not the exact words, answer questions about themselves and the place, then come back to the lesson. Without the AI the scripted lines carry the scene. **[check: the scripted lines]**
 - Characters answer freely within the scene's purpose (`converse`), with scripted lines if the AI is unavailable. **[check: the scripted lines]**
+- Numbers are counted with something to see: fingers held up palm to the learner, or things that light up one by one. **[look]**
+- What is asked changes every time, also when it is watched again: fingers, amounts, phone numbers. The learner understands it; they can't remember it. A replay of "how many?" goes on to other things. **[check: "=" answers whatever is right]**
+- Something whose number never changes (lights, furniture) is asked about once, ever (`once`). After that come things that are new each time: other coins, another month with another special day (`renew`). **[look]**
+- A verb is heard in every person, each said by someone it is true of (yo cuento, papá cuenta, nosotros contamos), before the learner has to use it. **[look]**
+- People introduce themselves before anything else, and the learner's name is remembered from scene to scene (`{me}`); every line also works without a name. **[look]**
+- No two surfaces lie in exactly the same plane, one over the other: they flicker as you move. **[check]**
+- Pictures on a wall are real little paintings of things a beginner could name, not plain shapes. **[look]**
+- Phone numbers are made up and one digit too short to be anyone's, his and yours; the learner is never asked for their real one. A wrong key is never called wrong: he says the digit again, with his fingers, then the key lights up. **[look]**
 
 ## 5. Places
 - Shop signs are never hidden. Shops are varied, not repeated. Cars come in several models, and stop for people on the road. **[look]**

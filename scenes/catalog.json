@@ -39,6 +39,11 @@
               "scene": "desayuno",
               "title": "Breakfast with the family",
               "place": "A kitchen in Madrid"
+            },
+            {
+              "scene": "numero",
+              "title": "Diego's phone number",
+              "place": "A living room in Madrid"
             }
           ]
         }

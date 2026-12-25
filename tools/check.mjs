@@ -27,10 +27,10 @@ const scenes = names.length ? names : fs.readdirSync(path.join(ROOT, 'scenes')).
 const director = read('src/director.js');
 const STEPS = new Set([...director.matchAll(/^  (?:async )?do_(\w+)\(/gm)].map(m => m[1]));
 const GESTURES = new Set([...read('src/human.js').matchAll(/case '(\w+)':/g)].map(m => m[1]));
-const WORLD_FILES = { home: ['home'], forest: ['forest'], street: ['street', 'shops'], paris: ['street', 'shops'], madrid: ['street', 'shops'] };
+const WORLD_FILES = { home: ['home'], living: ['living'], forest: ['forest'], street: ['street', 'shops'], paris: ['street', 'shops'], madrid: ['street', 'shops'] };
 const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const has = (hay, w) => ` ${hay} `.includes(` ${w} `);
-const EMOJI = /\p{Extended_Pictographic}/u;
+const EMOJI = /\p{Extended_Pictographic}|\u20E3/u;
 
 // Every step in playing order, going into parallel, parts, branches and offline conversations.
 function* walk(steps) {
@@ -58,13 +58,17 @@ function checkScript(name, def) {
   for (const a of new Set(used)) if (used.filter(x => x === a).length > 1) fail.push(`two people share the avatar ${a}`);
 
   let heard = '', lines = 0, asks = 0;
+  for (const [who, all] of Object.entries(def.lines || {})) {             // lines put together while playing (totals, numbers)
+    if (!(who in def.actors)) fail.push(`lines for "${who}", who is not in the scene`);
+    for (const t of all) if (plain(t).split(' ').filter(Boolean).length > LIMITS.wordsPerLine) fail.push(`"${t}": more than ${LIMITS.wordsPerLine} words`);
+  }
   const steps = [...walk(def.steps)];
   for (const s of steps) {
     const at = `${s.do}${s.who ? ' ' + s.who : ''}${s.text ? ` "${s.text}"` : ''}`;
     if (!STEPS.has(s.do)) { fail.push(`${at}: no such action`); continue; }
-    for (const k of ['who', 'a', 'b', 'from']) if (typeof s[k] === 'string' && !(s[k] in def.actors) && !(s.do === 'handshake' && s[k] === 'you' && def.you)) fail.push(`${at}: nobody called "${s[k]}"`);
+    for (const k of ['who', 'a', 'b', 'from']) if (typeof s[k] === 'string' && !(s[k] in def.actors) && !(s.do === 'handshake' && s[k] === 'you' && def.you) && !(s.do === 'call' && s[k] === 'you')) fail.push(`${at}: nobody called "${s[k]}"`);
     for (const p of s.people || []) if (!(p in def.actors)) fail.push(`${at}: nobody called "${p}"`);
-    for (const k of ['face', 'target', 'object', 'dip', 'to', 'look', 'point']) if (!known(s[k])) fail.push(`${at}: "${s[k]}" does not exist in ${world}`);
+    for (const k of ['face', 'target', 'object', 'dip', 'to', 'look', 'point']) if (!(k === 'to' && /phone/i.test(s.do)) && !known(s[k])) fail.push(`${at}: "${s[k]}" does not exist in ${world}`);
     for (const c of s.carry || []) if (!known(c)) fail.push(`${at}: "${c}" does not exist in ${world}`);
     if (s.label && s.label.target !== 'treeApples' && !known(s.label.target)) fail.push(`${at}: label on "${s.label.target}", which does not exist`);
     for (const g of [s.gesture, s.retryGesture, s.openingGesture, s.do === 'gesture' ? s.name : null]) if (g && !GESTURES.has(g)) fail.push(`${at}: no gesture "${g}"`);
@@ -75,6 +79,7 @@ function checkScript(name, def) {
       for (const p of LIMITS.avoid[(def.lang || 'en').slice(0, 2)] || []) if (has(plain(text), plain(p.phrase))) fail.push(`${at}: say "${p.use}", never "${p.phrase}" (one phrase per idea)`);
     }
     if (s.label && !EMOJI.test(s.label.word || '') && (def.lang || '').startsWith('es')) warn.push(`label "${s.label.word}" has no emoji`);
+    if (s.do === 'fingerQuiz' || s.do === 'countThings') asks++;
     if (s.do === 'ask' || s.do === 'converse') {
       asks++;
       const branches = s.branches || s.offline?.branches || {};
@@ -88,6 +93,7 @@ function checkScript(name, def) {
       if (asks === 1 && lines < LIMITS.linesBeforeFirstQuestion) warn.push(`${at}: the learner speaks after only ${lines} line(s) of watching`);
     }
     if (s.text) { heard += ' ' + plain(s.text); lines++; }
+    for (const d of [...(s.digits?.map ? s.digits : []), ...(s.groups || [])]) heard += ' ' + plain(d.text);
   }
   if (!asks) fail.push('the learner never gets a turn to speak');
   if (def.steps.at(-1)?.do !== 'end') fail.push('the last step must be "end"');
@@ -102,7 +108,9 @@ function answerPaths(steps) {
   for (const s of steps || []) {
     const q = s.do === 'ask' ? s : s.do === 'converse' ? s.offline : null;
     let here = null;
-    if (s.steps) here = answerPaths(s.steps);
+    const turns = { tell: 4, fingerQuiz: s.rounds || 3, countThings: s.rounds || 3 }[s.do];      // numbers that change every time: "=" is the right one, whatever it is
+    if (turns) here = [Array(turns).fill('='), ...(s.do === 'tell' ? [] : [Array(turns).fill(['hola', '=']).flat()])];
+    else if (s.steps) here = answerPaths(s.steps);
     else if (q) here = Object.values(q.branches).flatMap(b => {
       const w = b.match[0];           // a branch with no words is for silence: say nothing, every time they ask
       const said = w ? [w.includes('\\p{L}') ? 'Abdo' : w] : Array(s.do === 'ask' ? (s.retries ?? 1) + 1 : 1).fill('');
@@ -118,7 +126,15 @@ function runsFor(name, def) {
   const paths = [...new Set(answerPaths(def.steps).map(p => p.join(',').replace(/,+$/, '')))].filter(Boolean);
   const runs = paths.map(p => ({ name, label: `answers: ${p}`, answers: p }));
   runs.push({ name, label: 'silent learner', answers: ',,,,,,,,,,,,' });
-  if ([...walk(def.steps)].some(s => s.do === 'part')) runs.push({ name, label: 'watched again', answers: paths[0], replays: '1,0,1,0,1,0,1,0' });
+  if ([...walk(def.steps)].some(s => s.do === 'part')) {
+    const parts = [...walk(def.steps)].filter(s => s.do === 'part').length;                       // (a long scene: every other part again, in two runs)
+    if (parts <= 4) runs.push({ name, label: 'watched again', answers: paths[0], replays: '1,0,1,0,1,0,1,0' });
+    else for (const [i, label] of ['watched again (parts 1, 3, 5)', 'watched again (parts 2, 4, 6)'].entries()) {
+      let k = 0;                                                      // (a part watched again is answered again)
+      const answers = def.steps.flatMap(s => { const said = answerPaths([s])[0]; return s.do === 'part' && k++ % 2 === i ? [...said, ...said] : said; }).join(',');
+      runs.push({ name, label, answers, replays: Array.from({ length: parts }, (_, n) => n % 2 === i ? '1,0' : '0').join(',') });
+    }
+  }
   return runs;
 }
 
@@ -133,6 +149,9 @@ function judge(log) {
     if (l.startsWith('SUNK ')) fail.push(`sinks into the table: ${l.slice(5)}`);
     if (l.startsWith('THRU ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.hugInsideCm) fail.push(`an arm goes through the person being hugged: ${m}`); }
     if (l.startsWith('KNOCKS ')) for (const m of l.slice(7).split(' | ')) { const cm = +(m.match(/(-?[\d.]+)cm/)?.[1] || 0); if (Math.abs(cm) > LIMITS.knockGapCm) fail.push(`a knock that misses the door (- short of it, + through it): ${m}`); }
+    if (l.startsWith('TAPS ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: ([\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.tapGapCm) fail.push(`counting with a finger that doesn't reach it: ${m}`); }
+    if (l.startsWith('FLICKER ') && !l.endsWith(' none')) for (const m of l.slice(8).split(' | ')) fail.push(`two surfaces in the same place flicker: ${m}`);
+    if (l.startsWith('INHEAD ')) for (const m of l.slice(7).split(' | ')) { const cm = +(m.match(/: (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.phoneInHeadCm) fail.push(`a phone goes into the head: ${m}`); }
     if (l.startsWith('PALMS ')) for (const m of l.slice(6).split(' | ')) { const cm = +(m.match(/skin (-?[\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.palmGapCm) fail.push(`palms do not meet in a handshake: ${m}`); }
     if (l.startsWith('MISS ')) for (const m of l.slice(5).split(' | ')) { const cm = +(m.match(/: ([\d.]+)cm/)?.[1] || 0); if (cm > LIMITS.missCm) fail.push(`hand does not reach what it holds: ${m}`); }
     if (l.startsWith('BACK ')) for (const m of l.slice(5).split(' | ')) { const x = m.match(/^(\S+) max: (-?\d+)$/); if (x && +x[2] > LIMITS.backDeg) fail.push(`${x[1]} slumps over the table: ${x[2]}° (at most ${LIMITS.backDeg}°)`); }
@@ -159,7 +178,7 @@ async function openChrome() {
     proc.stderr.on('data', c => { buf += c; const m = buf.match(/127\.0\.0\.1:(\d+)/); if (m) { clearTimeout(late); ok(m[1]); } });
     proc.on('exit', () => no(new Error('Chrome closed early')));
   });
-  return { port, close: () => new Promise(ok => { proc.removeAllListeners('exit'); proc.on('exit', () => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); ok(); }); proc.kill(); }) };
+  return { port, close: () => new Promise(ok => { proc.removeAllListeners('exit'); proc.stderr.destroy(); proc.on('exit', () => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); ok(); }); proc.kill(); }) };
 }
 
 async function play(chrome, base, run) {
@@ -202,7 +221,7 @@ if (!flag('--script') && queue.length) {
           const key = x.replace(/[\d.]+-?[\d.]*(s|mm| ?cm)/g, '').trim(), old = (seen[run.name + kind] ||= new Map()).get(key);
           if (old) old.runs.add(run.label); else seen[run.name + kind].set(key, { x, runs: new Set([run.label]), label: run.label });
         }
-        if (flag('--verbose')) console.log(`--- ${run.name}, ${run.label}: ${run.answers}\n${r.log.split('\n').filter(l => /^(RESULT|POP|HIT|MISS|SUNK|BUMP|BACK|THRU|PALMS|KNOCKS)/.test(l)).join('\n')}`);
+        if (flag('--verbose')) console.log(`--- ${run.name}, ${run.label}: ${run.answers}\n${r.log.split('\n').filter(l => /^(RESULT|POP|HIT|MISS|SUNK|BUMP|BACK|TAPS|FLICKER|INHEAD|THRU|PALMS|KNOCKS)/.test(l)).join('\n')}`);
       }
     }));
   } finally { srv.close(); srv.closeAllConnections?.(); await chrome.close(); }

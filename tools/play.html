@@ -5,6 +5,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { buildHome } from './src/worlds/home.js';
+import { buildLiving } from './src/worlds/living.js';
 import { buildStreet } from './src/worlds/street.js';
 import { buildForest } from './src/worlds/forest.js';
 import { Squirrel } from './src/actors.js';
@@ -13,7 +14,8 @@ import { Director } from './src/director.js';
 const answers = (new URLSearchParams(location.search).get('answers') || 'hola,churros,zumo,rico').split(',');
 const trace = new URLSearchParams(location.search).get('trace')?.split(',').map((x, i) => i === 1 || i === 2 ? +x : x);
 const name = new URLSearchParams(location.search).get('scene') || 'desayuno', def = await fetch(`./scenes/${name}.json`).then(x => x.json());
-const s = new THREE.Scene(), world = def.world === 'home' ? buildHome(s) : def.world === 'forest' || !def.world ? buildForest(s) : buildStreet(s, { style: def.world }), camera = new THREE.PerspectiveCamera(); s.add(camera);
+{ let n = 7; for (const c of location.search.replace(/&(shots|eye|at|zoom|why|trace)=[^&]*/g, '')) n = (n * 31 + c.charCodeAt(0)) % 2147483647; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; }      // chance, but the same each time this run is repeated
+const s = new THREE.Scene(), world = def.world === 'home' ? buildHome(s) : def.world === 'living' ? buildLiving(s) : def.world === 'forest' || !def.world ? buildForest(s) : buildStreet(s, { style: def.world }), camera = new THREE.PerspectiveCamera(); s.add(camera);
 const actors = {}, out = [];
 await Promise.all(Object.entries(def.actors).map(async ([id, a]) => {
   const p = actors[id] = a.type === 'squirrel' ? new Squirrel() : await Everyday.create({ ...a, name: id }), seat = a.seat && world.seats[a.seat];
@@ -21,10 +23,10 @@ await Promise.all(Object.entries(def.actors).map(async ([id, a]) => {
 }));
 const no = new Proxy({}, { get: () => () => {} });
 const replays = (new URLSearchParams(location.search).get('replays') || '').split(',');
-const ui = new Proxy({}, { get: (_, k) => k === 'replayChoice' ? async () => { const again = replays.shift() === '1'; out.push(`${d.time.toFixed(1)} REPLAY? ${again ? 'again' : 'go on'}`); await d.wait(.5); return again; } : k === 'endCard' ? () => out.push('END CARD') : () => {} });
+const ui = new Proxy({}, { get: (_, k) => k === 'replayChoice' ? async () => { const again = replays.shift() === '1'; out.push(`${d.time.toFixed(1)} REPLAY? ${again ? 'again' : 'go on'}`); await d.wait(.5); return again; } : k === 'phoneKey' ? async (sec, want, tries) => { const quiet = new URLSearchParams(location.search).get('answers')?.replace(/,/g, '') === ''; await d.wait(quiet ? sec : .6); d.pressed = (d.pressed || 0) + 1; return quiet ? null : want !== 'call' && !tries && d.pressed % 3 === 0 ? String((+want + 1) % 10) : want; } : k === 'endCard' ? () => out.push('END CARD') : () => {} });
 const voice = { lang: 'es-ES', mainBusy: 0, mainCount: 0, stop() {}, recordings: [], speakBg: async () => true, speak: t => d.wait(1 + t.length * .05),
-  listen: async () => { await d.wait(.5); return { text: answers.shift() || '', alts: [] }; } };
-const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, sceneName: name });
+  listen: async () => { await d.wait(.5); const x = answers.shift() || ''; return { text: x === '=' ? d.right : x, alts: [] }; } };
+const d = new Director({ scene: s, camera, world, actors, ui, audio: no, voice, sceneName: name }); d.seenOnce = [];      // (nothing counted on an earlier visit)
 const minds = JSON.parse(new URLSearchParams(location.search).get('minds') || '[]');      // ?minds=[{choice,who,say,gesture,remember}] : canned replies of a thinking family
 d.think = async () => null;                            // scripted lines, never the live model
 d.thinkGroup = async b => { const r = minds.shift() || null; if (r) out.push(`MIND ${b.ask.who} "${b.heard.text}" notes ${JSON.stringify(b.notes)} -> ${r.choice} ${r.say || ''}`); await d.wait(r ? 1.5 : 0); return r; };
@@ -38,7 +40,7 @@ d.step = async x => { out.push(`${d.time.toFixed(1)} ${x.do} ${x.who || ''} ${x.
   try { return await step(x); } finally { if (own?.length) delete busy[x.who]; } };
 const why = new URLSearchParams(location.search).has('why'), states = {};      // ?why : what the body was doing in the frames around each twitch
 const fade = d.fade.bind(d); d.fade = to => { if (to) fades.push([d.time + .3, Infinity]); else fades.at(-1)[1] = d.time + .1; return fade(to); };
-const thru = {}, shake = {}, sunk = {}, bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
+const inHead = {}, taps = {}, thru = {}, shake = {}, sunk = {}, bumps = {}, misses = {}, backs = {}, hits = {}, hit = (k, cm) => { const h = hits[k] ||= { from: t, last: t, max: 0, all: [] }; if (t - h.last > .3) { h.all.push(`${h.from.toFixed(1)}-${h.last.toFixed(1)}s ${h.max.toFixed(1)}cm <${h.step}>`); h.from = t; h.max = 0; } h.last = t; if (cm > h.max) { h.max = cm; h.step = marks.at(-1)?.[1]; } };
 const walks = new URLSearchParams(location.search).has('walks'), going = {}; let camLast, camRun;      // ?walks: how fast you walk, and who arrives when
 let state = 'running', t = 0; d.run(def.steps).then(() => state = 'finished', e => state = 'ERROR ' + e.stack);
 const people = Object.entries(actors).filter(([, a]) => a.bones), BONES = ['hand_r', 'hand_l', 'Head', 'pelvis'];      // the squirrel has no skeleton to measure
@@ -48,7 +50,7 @@ const ch = new MessageChannel(), turn = () => new Promise(r => { ch.port1.onmess
 const shots = (new URLSearchParams(location.search).get('shots') || '').split(',').filter(Boolean).map(Number); let gl, sheet, shot = 0;
 if (shots.length) { gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl.setSize(600, 400); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
   camera.fov = 52; camera.aspect = 1.5; camera.near = .05; camera.far = 400; camera.updateProjectionMatrix(); sheet = document.createElement('canvas'); sheet.width = 1800; sheet.height = 400 * Math.ceil(shots.length / 3); document.body.prepend(sheet); }
-while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
+while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 600)) {
   t += dt; d.update(dt); world.update(d.time, dt);
   for (const a of Object.values(actors)) a.update(dt, d.time);
   if (why) for (const [k, a] of people) (states[k] ||= []).push([a.speed || 0, a.group.rotation.y, a.group.position.x, a.group.position.z, ...['R', 'L'].flatMap(s => [a.ikW?.[s] || 0, a.wristW?.[s] || 0]), a.gW || 0, a.leanCur || 0, a.lookW || 0,
@@ -78,6 +80,11 @@ while (state === 'running' && t < (shots.length ? shots.at(-1) + .1 : 400)) {
   }
   if (world.seats && holding) for (const [k, a] of people) if (a.ik.R && a.ikW.R > .98 && a.ikT.R?.off.length() < .01 && !a.gestureHand?.includes('R')) {   // an arm too short for what it holds
     const m = a.handR.getWorldPosition(new THREE.Vector3()).distanceTo(a.ik.R.fn()) * 100, key = `${k} ${document.body.dataset.step.split(' ').slice(0, 3).join(' ')}`; if (m > 1.5 && m > (misses[key]?.[0] || 0)) misses[key] = [m, t];
+  }
+  for (const [k, a] of people) if (a.tapping) { const key = `${k} ${a.tapping.name}`, m = a.fingerTip().distanceTo(d.pos(a.tapping.name)) * 100; if (m < (taps[key] ?? 99)) taps[key] = m; }      // counting with a finger on each thing: how close it comes
+  if (Math.round(t * 60) % 4 === 0) for (const [k, a] of people) if (a.phone) {        // a phone inside the head (cm), and how far from the ear it is held
+    const o = a.phone.o, body = a.skin('head').map(p => o.worldToLocal(p)).filter(p => Math.abs(p.x) < .035 && Math.abs(p.z) < .0725 && p.y > -.05 && p.y < .06), deep = body.length ? Math.max(...body.map(p => .004 - p.y)) * 100 : -9;
+    if (deep > (inHead[k]?.[0] ?? -99)) inHead[k] = [deep, t];
   }
   if (world.solids) for (const [k, a] of people) for (const S of ['L', 'R']) {   // hands inside dishes or the table
     const J = a.fingers[S].filter(f => f.f).map(f => f.bone.getWorldPosition(new THREE.Vector3())), h = a.bones[`hand_${S.toLowerCase()}`].getWorldPosition(new THREE.Vector3());
@@ -111,6 +118,26 @@ for (const [k, h] of Object.entries(hist)) {
 }
 if (world.obstacles) out.push('BUMP ' + (Object.entries(bumps).map(([k, v]) => `${k}: ${v.toFixed(0)}cm`).join(' | ') || 'none'));
 out.push('KNOCKS ' + (d.knocks.map(([k, cm]) => `${k}: ${cm.toFixed(1)}cm`).join(' | ') || 'none')); out.push('THRU ' + (Object.entries(thru).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s ${v[2]}`).join(' | ') || 'none')); out.push('PALMS ' + (Object.entries(shake).map(([k, v]) => `${k.split(' ')[0]}: centres ${v[0].toFixed(1)}cm, skin ${v[1].toFixed(1)}cm@${v[2].toFixed(1)}s`).join(' | ') || 'none'));
+{ // two different surfaces in exactly the same plane, one over the other: they flicker
+  const flats = [], V = THREE.Vector3; s.updateMatrixWorld(true);
+  s.traverse(m => {
+    const g = m.geometry, p = g?.parameters; if (!m.isMesh || !m.visible || !/^(Box|Plane)Geometry$/.test(g.type) || (p.widthSegments || 1) > 1) return;
+    g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new V()), h = b.getSize(new V()).multiplyScalar(.5);
+    for (const ax of g.type === 'PlaneGeometry' ? [2] : [0, 1, 2]) for (const sg of g.type === 'PlaneGeometry' ? [1] : [1, -1]) {
+      const n = new V().setComponent(ax, sg).transformDirection(m.matrixWorld), w = [0, 1, 2].find(i => Math.abs(n.getComponent(i)) > .9999); if (w == null) continue;
+      const at = c.clone(); at.setComponent(ax, at.getComponent(ax) + sg * h.getComponent(ax)); at.applyMatrix4(m.matrixWorld);
+      const box = new THREE.Box3(); for (let i = 0; i < 8; i++) { const q = c.clone().add(h.clone().multiply(new V(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1))); q.setComponent(ax, c.getComponent(ax) + sg * h.getComponent(ax)); box.expandByPoint(q.applyMatrix4(m.matrixWorld)); }
+      flats.push({ m, w, s: Math.sign(n.getComponent(w)), d: at.getComponent(w), box, look: (x => x?.map?.uuid || x?.color?.getHexString() || x?.uuid || '?')(Array.isArray(m.material) ? m.material[ax * 2 + (sg < 0 ? 1 : 0)] : m.material) });
+    }
+  });
+  const seen = new Set();
+  for (let i = 0; i < flats.length; i++) for (let j = i + 1; j < flats.length; j++) { const a = flats[i], b = flats[j]; if (a.w !== b.w || a.s !== b.s || a.m === b.m || a.look === b.look || Math.abs(a.d - b.d) > .0003) continue;
+    const o = a.box.clone().intersect(b.box), z = o.getSize(new V()), [u, v] = [0, 1, 2].filter(k => k !== a.w).map(k => z.getComponent(k)); if (o.isEmpty() || u < .004 || v < .004) continue;
+    seen.add(`${a.look.slice(0, 6)} and ${b.look.slice(0, 6)} at ${o.getCenter(new V()).toArray().map(x => x.toFixed(2)).join(' ')} (${(u * 100).toFixed(1)}x${(v * 100).toFixed(1)}cm, facing ${a.s > 0 ? '+' : '-'}${'xyz'[a.w]})`); }
+  out.push('FLICKER ' + ([...seen].slice(0, 30).join(' | ') || 'none'));
+}
+out.push('INHEAD ' + (Object.entries(inHead).map(([k, [m, at]]) => `${k}: ${m.toFixed(1)}cm@${at.toFixed(1)}s`).join(' | ') || 'none'));
+out.push('TAPS ' + (Object.entries(taps).map(([k, m]) => `${k}: ${m.toFixed(1)}cm`).join(' | ') || 'none'));
 out.push('MISS ' + (Object.entries(misses).map(([k, v]) => `${k}: ${v[0].toFixed(1)}cm@${v[1].toFixed(1)}s`).join(' | ') || 'none'));
 for (const [k, [cm, at, step]] of Object.entries(sunk)) out.push(`SUNK ${k}: ${cm.toFixed(1)}cm at ${at.toFixed(1)}s <${step}>`);
 out.push('BACK ' + Object.entries(backs).filter(([k]) => !k.endsWith(' now') && /max|taste|drink|pass/.test(k)).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join(' | '));

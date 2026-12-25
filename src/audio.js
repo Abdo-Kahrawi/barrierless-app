@@ -104,6 +104,17 @@ export class Ambience {
     src.start(t, Math.random()); src.stop(t + dur);
   }
 
+  tone(freqs, dur, vol, when = 0) {
+    if (!this.ctx) return;
+    const { ctx } = this, t = ctx.currentTime + when, g = ctx.createGain(), os = [];
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.setValueAtTime(vol, t + dur * .7); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.connect(this.master);
+    for (const f of freqs) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + dur + .02); os.push(o); }
+    return os;
+  }
+  key(d) { this.tone([[941, 697, 697, 697, 770, 770, 770, 852, 852, 852][d], [1336, 1209, 1336, 1477][d === 0 ? 0 : (d - 1) % 3 + 1]], .13, .06); }      // a telephone key
+  ring(v = 1) { this.ringing = [[784, 0], [988, .16], [1175, .32], [988, .48], [1175, .64]].flatMap(([f, w]) => this.tone([f, f * 2], .2, .07 * v, w) || []); }      // a light marimba-like tune
+  ringStop() { for (const o of this.ringing || []) try { o.stop(); } catch {} this.ringing = null; }
   kiss() { this.burst(3200, 1.4, .06, .12); }   // a soft air kiss (la bise)
   crunch(v = 1) { this.burst(1900, .9, .12, .5 * v); setTimeout(() => this.burst(2400, .9, .08, .35 * v), 70); }
   sip() { this.burst(700, 1.2, .18, .12); }

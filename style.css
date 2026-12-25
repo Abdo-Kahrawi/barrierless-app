@@ -74,3 +74,27 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3e6;
 #replay button .ico { font-size: 28px; line-height: 1.1; }
 #replay button:hover { filter: brightness(1.05); transform: translateY(-1px); }
 #replay .go .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #2a9d8f; width: 100%; }
+
+/* your own telephone: his number to type, a call to answer, your number to read out */
+#phone { position: fixed; right: 4vw; bottom: 3vh; width: 236px; padding: 12px 16px 20px; border-radius: 34px; z-index: 15;
+  background: linear-gradient(#17202b, #0f151c); border: 5px solid #05080b; color: #fff; text-align: center; font-family: system-ui, sans-serif;
+  box-shadow: 0 18px 50px rgba(0,0,0,.45); transition: transform .45s cubic-bezier(.2,.8,.3,1); }
+#phone.away { transform: translateY(130%); }
+#phone .notch { width: 70px; height: 7px; margin: 0 auto 10px; border-radius: 9px; background: #05080b; }
+#phone .who { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 19px; }
+#phone .face { font-size: 30px; }
+#phone .num { min-height: 34px; margin: 8px 0 12px; font-size: 25px; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+#phone .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; justify-items: center; }
+#phone button { border: none; border-radius: 50%; color: #fff; cursor: pointer; transition: background .12s, box-shadow .2s; }
+#phone .key { width: 54px; height: 54px; font-size: 25px; background: #2b3947; }
+#phone .key:hover { background: #3a4c5e; }
+#phone .key.hit { background: #7fa5c4; }
+#phone .hint { box-shadow: 0 0 0 4px #ffd166; }
+#phone .green { width: 70px; height: 70px; margin: 22px 0 6px; font-size: 31px; background: #2fb457; }
+#phone .green.incoming { animation: ringing .5s infinite alternate; }
+#phone .green.calling, #phone .green.talking { opacity: .55; cursor: default; }
+@keyframes ringing { from { transform: rotate(-9deg) scale(1); } to { transform: rotate(9deg) scale(1.08); } }
+#phone .grp { display: block; width: 110px; margin: 6px auto; padding: 5px 0; border-radius: 12px; font-size: 30px; opacity: .45; }
+#phone .grp.now { background: #ffd166; color: #17202b; opacity: 1; }
+#phone .grp.done { opacity: .8; }
+@media (max-height: 560px) { #phone { transform-origin: bottom right; scale: .8; } }

@@ -233,7 +233,7 @@ export class Rigged extends Actor {
       }
       springV(T.off, _v4.set(0, 0, 0), dt, 11);
       const to = T.raw.clone().add(T.off);
-      if (this.seated) {                                    // moving over a laid table: up and over the dishes, not through them
+      if (this.seated && this.table) {                      // moving over a laid table: up and over the dishes, not through them
         T.lift ||= new THREE.Vector3();
         // (and coming back to rest, not down on the table until the palm has turned to lie on it)
         const turned = this.resting[side] && this.gripQ ? 1 - Math.max(0, _v5.set(0, -1, 0).applyQuaternion(this.gripQ[side]).y) : 0;

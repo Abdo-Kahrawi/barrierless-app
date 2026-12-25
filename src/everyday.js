@@ -284,6 +284,44 @@ export class Everyday extends Rigged {
     return spot.clone().add(new THREE.Vector3(0, REST_H * cm, 0)).add(new THREE.Vector3(0, this[`hand${side}`].position.y * cm, 0).applyQuaternion(this.gripQ[side]));
   }
 
+  // Where a phone lies in the right hand: its middle, how it is turned, and which way the screen looks.
+  phoneSpot() {
+    const V = THREE.Vector3, h = this.bones.hand_r, w = f => this.fingers.R.find(x => x.f === f && x.j === 0).bone.getWorldPosition(new V()), c = h.getWorldPosition(new V());
+    const F = w(2).sub(c).normalize(), side = w(1).sub(w(4)); side.addScaledVector(F, -side.dot(F)).normalize();
+    const P = side.clone().cross(F).normalize(), top = F.clone().addScaledVector(side, .3).normalize(), x = top.clone().negate().cross(P).negate().normalize();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, P, x.clone().cross(P)));
+    return { p: c.addScaledVector(F, .1).addScaledVector(P, .036), q, P };
+  }
+  // Where a phone sits at the right ear, in the head bone's space: laid against the skin, worked out once from the
+  // head itself. n points out of the head; q is the phone's own pose (screen +y, earpiece end -z).
+  phoneAtEar(o) {
+    if (this.earSpot) return this.earSpot;
+    const V = THREE.Vector3, H = this.bones.Head, inv = H.getWorldQuaternion(new THREE.Quaternion()).invert(), g = this.group.quaternion;
+    // the head's own directions: face forward, and up
+    const f = this.headFwd.clone().applyQuaternion(H.getWorldQuaternion(new THREE.Quaternion())).normalize(), up = new V(0, 1, 0).addScaledVector(f, -f.y).normalize(), out = f.clone().cross(up).normalize();
+    const c = H.getWorldPosition(new V()), P = this.skin('head').map(p => p.sub(c)).map(p => new V(p.dot(out), p.dot(up), p.dot(f)));      // x out to the right, y up, z forward
+    const mouth = this.mouthWorld().sub(c), my = mouth.dot(up), ears = P.filter(p => p.y > my - .01 && p.y < my + .075 && p.z > -.06 && p.z < .05).sort((a, b) => b.x - a.x).slice(0, 12);
+    const ear = ears.reduce((s, p) => s.add(p), new V()).divideScalar(ears.length);
+    // from the ear down toward the corner of the mouth, turned in until the cheek touches
+    let best = null;
+    for (let tilt = 0; tilt < .6; tilt += .02) {
+      const down = new V(0, (my - .035) - ear.y, .055 - ear.z).normalize(), long = down.clone().multiplyScalar(Math.cos(tilt)).add(new V(-Math.sin(tilt), 0, 0)), wide = down.clone().cross(new V(1, 0, 0)).normalize(), n = wide.clone().cross(long).normalize(); if (n.x < 0) n.negate();
+      const mid = ear.clone().addScaledVector(long, .056), over = (a, b) => Math.max(-1, ...P.filter(p => { const d = p.clone().sub(mid), l = d.dot(long); return Math.abs(d.dot(wide)) < .037 && l > a && l < b; }).map(p => p.clone().sub(mid).dot(n)));
+      const top = over(-.075, -.03), low = over(-.03, .075), push = Math.max(top, low) + .0055;
+      best = { long, n, mid: mid.addScaledVector(n, push) };
+      if (low >= top - .001) break;
+    }
+    const W = v => out.clone().multiplyScalar(v.x).addScaledVector(up, v.y).addScaledVector(f, v.z), y = W(best.n).negate(), z = W(best.long), x = y.clone().cross(z).normalize();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    return this.earSpot = { p: H.worldToLocal(c.clone().add(W(best.mid))), q: inv.clone().multiply(q), n: W(best.n).applyQuaternion(inv) };
+  }
+  // The same for a pointing finger: where to aim so the tip of the index touches a spot.
+  fingerOn(spot, side = 'R') { return spot.clone().add(this.tipOff?.[side] || new THREE.Vector3()); }      // (measured at the end of the last frame, when the hand has its shape)
+  fingerTip(side = 'R') {
+    const V = THREE.Vector3, at = j => this.fingers[side].find(x => x.f === 1 && x.j === j).bone.getWorldPosition(new V()), t = at(2);
+    return t.clone().add(t.clone().sub(at(1)).setLength(.024));
+  }
+
   // A smile for a while (amount 0..1), or a laugh: a broad smile, squinting eyes, the jaw bouncing.
   // Smiles are kept gentle (a big toothy smile looks wrong on these faces): amount is capped.
   smile(amount = .8, seconds = 2.5) { amount = Math.min(amount, 1) * SMILE_MAX; this.smileGoal = Math.max(amount, this.smileUntil > this.clock ? this.smileGoal : 0); this.smileUntil = (this.clock || 0) + seconds; }
@@ -443,19 +481,21 @@ export class Everyday extends Rigged {
     if (this.seated && !this.rise && this.bones.neck_01) {
       const g = this.group, n = g.worldToLocal(this.bones.neck_01.getWorldPosition(new THREE.Vector3())).sub(g.worldToLocal(this.bones.pelvis.getWorldPosition(new THREE.Vector3())));
       const tilt = Math.atan2(n.z, n.y);
-      most = clamp((.25 - tilt) / .7, 0, .55);          // (bent at the waist, only about .7 of it shows in the whole back)
+      most = clamp((.25 - tilt) / .7, 0, .8);           // (bent at the waist, only about .7 of it shows in the whole back)
       if (this.ik.R && this.lean > .03) up = clamp(-tilt / .7, 0, .35);
     }
     // someone sitting back in the chair sits up before they reach for something
     this.leanCur ||= 0; spring(this, 'leanCur', Math.min(Math.max((this.lean || 0) + up + (this.rise ? .5 * Math.sin(Math.PI * clamp(this.rise.k / .85, 0, 1)) : 0), this.seated ? this.seatLean || 0 : 0) + this.reachF, most), dt, 6);
     this.leanSideCur ||= 0; spring(this, 'leanSideCur', (this.leanSide || 0) + this.reachS, dt, 6);
-    if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002) && this.bones.spine_01) {
+    this.turnCur ||= 0; spring(this, 'turnCur', this.waist || 0, dt, 5);             // turned at the waist, + to their own left
+    if ((Math.abs(this.leanCur) > .002 || Math.abs(this.leanSideCur) > .002 || Math.abs(this.turnCur) > .002) && this.bones.spine_01) {
       const sp = this.bones.spine_01;
       (this.leanBaseQ ||= new THREE.Quaternion()).copy(sp.quaternion);
       this.model.updateMatrixWorld(true);
       sp.parent.getWorldQuaternion(_qa);
       _qb.setFromAxisAngle(_a.set(1, 0, 0).applyQuaternion(this.group.quaternion), this.leanCur);
       _qb.premultiply(_qc.setFromAxisAngle(_a.set(0, 0, 1).applyQuaternion(this.group.quaternion), -this.leanSideCur));
+      _qb.multiply(_qc.setFromAxisAngle(_a.set(0, 1, 0), this.turnCur));
       sp.quaternion.premultiply(_qc.copy(_qa).invert().multiply(_qb).multiply(_qa));
     }
     if (this.model.position.y !== this.baseY) this.model.position.y = this.baseY;
@@ -670,7 +710,7 @@ export class Everyday extends Rigged {
 
   // The skin of one part of the body (vertices that hang mostly from its bones), as points in the world now.
   skin(part) {
-    const re = { torso: /Spine|Pelvis/, palmR: /R_Hand$/ }[part], list = (this.skins ||= {})[part] ||= (() => {
+    const re = { torso: /Spine|Pelvis/, palmR: /R_Hand$/, head: /Head|Jaw|Lid|Eye|Lip|Cheek|Brow|Nose|Mouth|Tongue/i }[part], list = (this.skins ||= {})[part] ||= (() => {
       const out = [];
       this.group.traverse(m => {
         if (!m.isSkinnedMesh) return;
@@ -747,6 +787,8 @@ export class Everyday extends Rigged {
       if (Number.isFinite(off.x + off.y + off.z)) this.gripOff[side].copy(off);   // never let a bad frame stick
       b[`hand_${side.toLowerCase()}`].getWorldQuaternion(this.gripQ[side]);
       this.guardTable(side, dt);
+      if (side === 'R' && /^phone/.test(this.handPose.R)) { const o = this.handR.getWorldPosition(new THREE.Vector3()).sub(this.phoneSpot().p); if (Number.isFinite(o.x + o.y + o.z)) this.phoneOff = o; }
+      if (this.handPose[side] === 'point') { const o = this[`hand${side}`].getWorldPosition(new THREE.Vector3()).sub(this.fingerTip(side)); if (Number.isFinite(o.x + o.y + o.z)) (this.tipOff ||= {})[side] = o; }
     }
     if (b.jaw) {
       // jawHold: held open (a bite); chewing: slow, steady chews with the lips nearly closed
@@ -806,7 +848,7 @@ const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3
 const _qd = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1), YAX = new THREE.Vector3(0, 1, 0);
 // Finger curl (radians) per finger [thumb, index, middle, ring, pinky] and joint [base, mid, tip]; thumb spread in s.
 const REST_H = 2.6;   // cm from the table to the hand bone when the palm lies flat
-const HAND_POSES = {
+export const HAND_POSES = {
   rest: { c: [[-.1, -.1, 0], [-.1, .1, .15], [-.15, .1, .15], [-.18, .08, .12], [-.36, .05, .08]], s: .35 },     // lying on the table
   loose: { c: [[.05, .1, .05], [.2, .25, .12], [.24, .28, .14], [.28, .3, .15], [.32, .32, .16]], s: .2 },     // just let go of something
   open: { c: [[.05, .05, 0], [.05, .05, .03], [.05, .05, .03], [.06, .06, .03], [.08, .06, .03]] },
@@ -820,9 +862,18 @@ const HAND_POSES = {
   glass: { c: [[.3, .25, .2], [.6, .6, .4], [.5, .6, .4], [.4, .55, .35], [.2, .45, .3]], s: .25 },     // round a tumbler
   stick: { c: [[.1, .3, .5], [.8, 1.1, .8], [.85, 1.15, .8], [.9, 1.15, .8], [.95, 1.2, .8]], s: .3 },     // a loose fist round a churro
   shake: { c: [[.25, .2, .1], [.55, .55, .35], [.6, .6, .35], [.65, .6, .35], [.7, .6, .35]], s: .2 },
-  point: { c: [[.5, .5, .3], [0, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
+  point: { c: [[.5, .5, .4], [0, 0, 0], [1.25, 1.6, 1.05], [1.25, 1.6, 1.05], [1.25, 1.6, 1.05]], s: -.3 },
   fist: { c: [[.6, .6, .4], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]] },
   knock: { c: [[.45, .55, .4], [.75, 1.75, .9], [.8, 1.75, .9], [.95, 1.7, .9], [1.1, 1.6, .9]], s: .1 },     // a loose fist, the middle joints of the first two fingers leading
+  // counting on the fingers: n1 the index alone ... n5 the whole hand; n0 thumb and fingers closed in a ring
+  n0: { c: [[.45, .45, .35], [.75, .95, .55], [.8, .95, .55], [.85, .95, .55], [.9, .95, .55]], s: .25 },
+  n1: { c: [[.5, .5, .4], [.02, .03, .02], [1.25, 1.6, 1.05], [1.25, 1.6, 1.05], [1.25, 1.6, 1.05]], s: -.3 },
+  n2: { c: [[.5, .5, .4], [.02, .03, .02], [.02, .03, .02], [1.25, 1.6, 1.05], [1.25, 1.6, 1.05]], s: -.3 },
+  n3: { c: [[.5, .5, .4], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [1.25, 1.6, 1.05]], s: -.3 },
+  n4: { c: [[.5, .5, .4], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02]], s: -.3 },
+  n5: { c: [[-.1, 0, 0], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02], [.02, .03, .02]], s: .1 },
+  phoneEar: { c: [[.05, .3, .3], [.12, .3, .2], [.2, .5, .35], [.25, .6, .4], [.3, .65, .45]], s: -.05 },     // held against the ear: the fingers bent round its edge
+  phone: { c: [[-.05, .3, .35], [.04, .1, .1], [.05, .1, .1], [.06, .12, .1], [.1, .16, .12]], s: -.1 },     // a phone lying on the fingers, the thumb along its edge
   thumbsUp: { c: [[-.2, 0, 0], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1], [1.4, 1.5, 1]], s: -.3 },
 };
 

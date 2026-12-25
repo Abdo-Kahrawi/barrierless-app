@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildForest } from './worlds/forest.js';
 import { buildStreet } from './worlds/street.js';
 import { buildHome } from './worlds/home.js';
+import { buildLiving } from './worlds/living.js';
 import { Squirrel } from './actors.js';
 import { Person } from './person.js';
 import { Everyday } from './everyday.js';
@@ -15,7 +16,7 @@ const params = new URLSearchParams(location.search);
 const autoAnswers = params.get('answers');               // test hook: ?answers=yes,apple
 // in test runs (slow software rendering) allow big frame steps so the story keeps real-time pace
 const MAX_DT = autoAnswers ? .3 : .05;
-const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }), madrid: s => buildStreet(s, { style: 'madrid' }), home: buildHome };
+const WORLDS = { forest: buildForest, street: buildStreet, paris: s => buildStreet(s, { style: 'paris' }), madrid: s => buildStreet(s, { style: 'madrid' }), home: buildHome, living: buildLiving };
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -95,7 +96,8 @@ addEventListener('resize', () => {
 
 if (autoAnswers) {
   const queue = autoAnswers.split(',');
-  ui.typeAnswer = () => new Promise(r => setTimeout(() => r(queue.shift() || ''), 500));
+  ui.phoneKey = (s, want) => new Promise(r => setTimeout(() => r(want), 500));
+  ui.typeAnswer = () => new Promise(r => setTimeout(() => { const x = queue.shift() || ''; r(x === '=' ? current.director.right : x); }, 500));
 }
 
 // Light music on the home page only; it fades out as a scene begins. Browsers allow sound only after
